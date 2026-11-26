@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! `companiond setup`: choose and download open-weight models, then write a working directory.
+
+use anyhow::{Context, Result};
+use setup::{Catalog, Choice, Ui, find};
+use std::path::{Path, PathBuf};
+
+/// Path of `p` relative to `<dir>/config/`, as written into the config file.
+fn rel(dir: &Path, p: &Path) -> String {
+    format!("../{}", p.strip_prefix(dir).unwrap_or(p).display())
+}
+
+pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<()> {
+    let ui = Ui::new(yes)?;
+    ui.heading("Server setup");
+    let dir = PathBuf::from(match dir {
+        Some(d) => d.display().to_string(),
+        None => ui.input("Working directory", ".")?,
+    });
+    let name = ui.input("Companion name (used in the system prompt)", "companion")?;
+    let user = ui.input("What should it call you?", "friend")?;
+    let token = ui.input("Shared token clients must send (empty = none)", "")?;
+    let provider = ui.choose(
+        "Run speech models on",
+        vec![
+            Choice { label: "cpu".into(), detail: "works everywhere".into(), value: "cpu" },
+            Choice { label: "cuda".into(), detail: "Jetson / NVIDIA GPU (needs a GPU build, see docs/building.md)".into(), value: "cuda" },
+        ],
+    )?;
+
+    ui.heading("Models");
+    let (cat, catalog_text) = Catalog::load(catalog.as_deref(), &dir)?;
+    let stt = ui.choose("Speech recognition", cat.stt.iter().map(|e| e.choice()).collect())?;
+    let voice = ui.choose("Voice", cat.voice.iter().map(|e| e.choice()).collect())?;
+    let mut llms: Vec<_> = cat.llm.iter().map(|e| e.choice()).map(|c| Choice { label: c.label, detail: c.detail, value: Some(c.value) }).collect();
+    llms.push(Choice { label: "None".into(), detail: "I'll run my own OpenAI-compatible LLM".into(), value: None });
+    let llm = ui.choose("Language model", llms)?;
+
+    let (stt_dir, voice_dir) = (stt.dest("stt"), voice.dest("tts"));
+    let mut assets = vec![stt.asset("stt"), voice.asset("tts")];
+    assets.extend(llm.as_ref().map(|l| l.asset("llm")));
+    if !ui.fetch(&dir, &assets)? {
+        eprintln!("Nothing downloaded; setup stopped.");
+        return Ok(());
+    }
+
+    let stt_path = dir.join(&stt_dir);
+    let pick = |what: &str| {
+        find(&stt_path, |n| n.contains(what) && n.ends_with(".int8.onnx"))
+            .or_else(|| find(&stt_path, |n| n.contains(what) && n.ends_with(".onnx")))
+            .with_context(|| format!("no {what} model in {}", stt_path.display()))
+    };
+    let (enc, dec, join) = (pick("encoder")?, pick("decoder")?, pick("joiner")?);
+    let stt_tokens = find(&stt_path, |n| n == "tokens.txt").context("no STT tokens.txt")?;
+    let voice_path = dir.join(&voice_dir);
+    let voice_model = find(&voice_path, |n| n.ends_with(".onnx")).context("no voice .onnx")?;
+    let voice_tokens = find(&voice_path, |n| n == "tokens.txt").context("no voice tokens.txt")?;
+    let extra = if llm.as_ref().is_some_and(|l| l.thinking) {
+        "extra = { chat_template_kwargs = { enable_thinking = false } }\n"
+    } else {
+        ""
+    };
+
+    let config = format!(
+        r#"# Written by `companiond setup`. Relative paths resolve against this file's directory.
+name = "{name}"
+listen = "0.0.0.0:{port}"
+token = "{token}"
+prompt = "../prompts/system.md"
+plugins = "../plugins/server"
+history = 6
+
+[vars]
+user = "{user}"
+
+[llm]
+url = "http://127.0.0.1:8080/v1/chat/completions"
+temperature = 0.6
+max_tokens = 400
+{extra}
+[stt]
+model_type = "{model_type}"
+encoder = "{enc}"
+decoder = "{dec}"
+joiner = "{join}"
+tokens = "{stt_tokens}"
+provider = "{provider}"
+threads = 4
+
+[tts]
+model = "{voice_model}"
+tokens = "{voice_tokens}"
+voice = ""   # espeak-ng voice; empty = read from the model's .onnx.json
+speaker = 0  # for multi-speaker voices
+provider = "cpu"
+threads = 2
+speed = 1.0
+
+# Per-plugin settings: [plugin.<file stem>]
+[plugin.weather]
+default_location = ""
+"#,
+        port = proto::DEFAULT_PORT,
+        model_type = stt.model_type,
+        enc = rel(&dir, &enc),
+        dec = rel(&dir, &dec),
+        join = rel(&dir, &join),
+        stt_tokens = rel(&dir, &stt_tokens),
+        voice_model = rel(&dir, &voice_model),
+        voice_tokens = rel(&dir, &voice_tokens),
+    );
+
+    ui.heading("Files");
+    ui.write(&dir, "config/server.toml", &config)?;
+    ui.write(&dir, setup::catalog::FILE, &catalog_text)?;
+    ui.write(&dir, "prompts/system.md", include_str!("../../../prompts/system.md"))?;
+    for (file, code) in [
+        ("time.lua", include_str!("../../../plugins/server/time.lua")),
+        ("weather.lua", include_str!("../../../plugins/server/weather.lua")),
+        ("web.lua", include_str!("../../../plugins/server/web.lua")),
+    ] {
+        ui.write(&dir, &format!("plugins/server/{file}"), code)?;
+    }
+
+    ui.heading("Next");
+    match &llm {
+        Some(l) => eprintln!(
+            "  1. start the LLM (llama.cpp):\n     llama-server -m {} --host 127.0.0.1 --port 8080 --jinja -c 8192   # add -ngl 99 on a GPU",
+            dir.join(l.dest("llm")).display()
+        ),
+        None => eprintln!("  1. point [llm] url in config/server.toml at your OpenAI-compatible endpoint"),
+    }
+    eprintln!("  2. start the server:\n     companiond -c {}", dir.join("config/server.toml").display());
+    Ok(())
+}

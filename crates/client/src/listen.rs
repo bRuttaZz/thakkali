@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The always-on loop: AEC → wake word → stream speech until VAD end-of-speech → play the reply.
+
+use crate::audio::AudioIo;
+use crate::config::{self, Config};
+use crate::dsp::{Aec, FRAME, Framer, RATE, Resampler};
+use crate::session::Session;
+use crate::wake::WakeWord;
+use anyhow::Result;
+use proto::{Msg, to_pcm};
+use serde_json::json;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
+
+const VAD_FRAME: usize = 256;
+const VAD_MS: u32 = 16;
+const UPLINK: usize = FRAME * 4;
+const REFRACTORY_FRAMES: u32 = 150;
+const DUCK_HOLD: Duration = Duration::from_millis(1000);
+
+#[derive(Default)]
+struct Utterance {
+    elapsed_ms: u32,
+    speech_ms: u32,
+    silence_ms: u32,
+}
+
+enum Verdict {
+    Continue,
+    Done,
+    Abandon,
+}
+
+impl Utterance {
+    fn update(&mut self, voiced: bool) {
+        self.elapsed_ms += VAD_MS;
+        if voiced {
+            self.speech_ms += VAD_MS;
+            self.silence_ms = 0;
+        } else {
+            self.silence_ms += VAD_MS;
+        }
+    }
+
+    fn verdict(&self, c: &config::Listen) -> Verdict {
+        let heard = self.speech_ms >= 160;
+        if (heard && self.silence_ms >= c.end_silence_ms) || self.elapsed_ms >= c.max_ms {
+            Verdict::Done
+        } else if !heard && self.elapsed_ms >= c.start_timeout_ms {
+            Verdict::Abandon
+        } else {
+            Verdict::Continue
+        }
+    }
+}
+
+enum State {
+    Idle,
+    Listening(Utterance),
+    Replying,
+}
+
+pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
+    let mut s = Session::connect(cfg, io.player.clone(), io.play_rate)?;
+    let aec = Aec::new(&cfg.audio)?;
+    let mut wake = WakeWord::new(&cfg.wake.melspectrogram, &cfg.wake.embedding, &cfg.wake.model)?;
+    let mut vad = earshot::Detector::default();
+    let (mut cap_rs, mut ren_rs) = (Resampler::new(io.capture_rate, RATE), Resampler::new(io.play_rate, RATE));
+    let (mut cap_fr, mut ren_fr, mut vad_fr) = (Framer::new(FRAME), Framer::new(FRAME), Framer::new(VAD_FRAME));
+    let mut state = State::Idle;
+    let mut uplink: Vec<i16> = Vec::with_capacity(UPLINK);
+    let mut refractory = 0;
+    let mut idle_since = Instant::now();
+    let mut last_voice = Instant::now() - DUCK_HOLD;
+    let (mut frames, mut was_playing) = (0u64, false);
+    eprintln!("connected to {}; say the wake word", s.name);
+    s.hooks.emit("state", json!({ "state": "idle" }));
+
+    loop {
+        s.poll(Duration::ZERO)?;
+        if matches!(state, State::Replying) && s.turn_done && io.player.is_empty() {
+            state = State::Idle;
+            idle_since = Instant::now();
+            s.hooks.emit("state", json!({ "state": "idle" }));
+        }
+        if io.ended.load(Ordering::Relaxed) && matches!(state, State::Idle) && idle_since.elapsed() > Duration::from_secs(2) {
+            break;
+        }
+        let chunk = match io.capture.recv_timeout(Duration::from_millis(100)) {
+            Ok(c) => c,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        for r in io.rendered.try_iter() {
+            for mut f in ren_fr.push(&ren_rs.process(&r)) {
+                aec.render(&mut f);
+            }
+        }
+        for mut f in cap_fr.push(&cap_rs.process(&chunk)) {
+            aec.capture(&mut f);
+            frames += 1;
+            let t = frames as f32 / 100.0;
+            let playing = !io.player.is_empty();
+            if verbose && playing != was_playing {
+                eprintln!("  [{t:6.2}s] playback {}", if playing { "started" } else { "stopped" });
+            }
+            was_playing = playing;
+            refractory = u32::saturating_sub(refractory, 1);
+            for v in vad_fr.push(&f) {
+                let voiced = vad.predict_f32(&v) >= cfg.listen.vad_threshold;
+                if voiced {
+                    last_voice = Instant::now();
+                }
+                if let State::Listening(u) = &mut state {
+                    u.update(voiced);
+                }
+            }
+            let talking_over = matches!(state, State::Replying) && last_voice.elapsed() < DUCK_HOLD;
+            io.player.set_gain(if talking_over { cfg.audio.duck } else { 1.0 });
+
+            let score = wake.push(&f)?;
+            if verbose && let Some(sc) = score.filter(|sc| *sc > 0.1) {
+                eprintln!("  [{t:6.2}s] wake {sc:.2}");
+            }
+            if score.is_some_and(|sc| sc >= cfg.wake.threshold) && refractory == 0 && !matches!(state, State::Listening(_)) {
+                refractory = REFRACTORY_FRAMES;
+                if matches!(state, State::Replying) {
+                    s.cancel()?;
+                    io.player.clear();
+                }
+                eprintln!("● listening");
+                s.begin(None, true)?;
+                s.hooks.emit("wake", json!({}));
+                s.hooks.emit("state", json!({ "state": "listening" }));
+                state = State::Listening(Utterance::default());
+                vad.reset();
+                continue;
+            }
+
+            let State::Listening(u) = &mut state else { continue };
+            uplink.extend(to_pcm(&f));
+            if uplink.len() >= UPLINK {
+                s.conn.audio(&uplink)?;
+                uplink.clear();
+            }
+            match u.verdict(&cfg.listen) {
+                Verdict::Continue => {}
+                Verdict::Done => {
+                    s.conn.audio(&uplink)?;
+                    uplink.clear();
+                    s.conn.send(&Msg::AudioEnd { turn: s.turn })?;
+                    s.hooks.emit("state", json!({ "state": "thinking" }));
+                    state = State::Replying;
+                }
+                Verdict::Abandon => {
+                    uplink.clear();
+                    s.cancel()?;
+                    eprintln!("(no speech, back to sleep)");
+                    s.hooks.emit("state", json!({ "state": "idle" }));
+                    state = State::Idle;
+                    idle_since = Instant::now();
+                }
+            }
+        }
+    }
+    Ok(())
+}

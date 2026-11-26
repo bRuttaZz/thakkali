@@ -1,0 +1,29 @@
+# Client config. Relative paths resolve against this file's directory.
+server = "ws://127.0.0.1:7700"
+token = ""
+plugins = "../plugins/client"
+
+[wake]
+melspectrogram = "../models/wakeword/melspectrogram.onnx"
+embedding = "../models/wakeword/embedding_model.onnx"
+model = "../models/wakeword/hey_jarvis_v0.1.onnx"   # replace with your own wake word model
+threshold = 0.5
+
+[listen]
+vad_threshold = 0.5
+end_silence_ms = 700
+start_timeout_ms = 5000
+max_ms = 15000
+
+[audio]
+input = ""    # substring of a device name; empty = system default
+output = ""
+echo_cancel = true
+# Off by default: in tests both lowered wake word scores while talking over the reply.
+noise_suppression = false
+gain_control = false
+duck = 0.3   # playback volume while you talk over a reply
+
+# Per-plugin settings: [plugin.<file stem>]
+[plugin.state]
+file = ""   # empty = $XDG_RUNTIME_DIR/companion.state

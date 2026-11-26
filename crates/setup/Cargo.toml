@@ -1,0 +1,14 @@
+[package]
+name = "setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ureq.workspace = true
+bzip2 = "0.6"
+dialoguer = { version = "0.12", default-features = false }
+tar = "0.4"
+serde.workspace = true
+toml.workspace = true

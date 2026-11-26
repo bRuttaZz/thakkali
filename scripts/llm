@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run llama.cpp's OpenAI-compatible server for development (CPU, docker).
+# On the Jetson, run a CUDA build of llama-server natively instead (see docs/building.md).
+set -e
+cd "$(dirname "$0")/.."
+MODEL=${MODEL:-Qwen3-4B-Instruct-2507-Q4_K_M.gguf}
+exec docker run --rm --init --name companion-llm --network host \
+  -v "$PWD/models/llm:/models:ro" ghcr.io/ggml-org/llama.cpp:server \
+  -m "/models/$MODEL" --host 127.0.0.1 --port "${PORT:-8080}" --jinja -c 8192 -t "${THREADS:-8}" "$@"

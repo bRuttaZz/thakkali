@@ -1,0 +1,81 @@
+# companion
+
+A local voice companion. A small always-on client listens for its name and streams your speech to a server on your LAN (built for a Jetson Orin Nano). The server transcribes it, answers with a small LLM that can use tools (web search, weather, time, your own Lua scripts), and streams the spoken reply back. You can talk over a reply to interrupt it.
+
+Everything runs locally and is open source, GPL-3.0-or-later. The companion's name is configuration, not code.
+
+```mermaid
+flowchart LR
+  A["companion<br/>mic · AEC · wake word · VAD · speaker"] == "WebSocket: PCM + JSON" ==> B["companiond<br/>STT · tools · TTS"]
+  B <--> C[("llama-server<br/>LLM")]
+  B == "reply audio + text" ==> A
+```
+
+| | |
+|---|---|
+| Language | Rust (std threads, no async runtime), Lua 5.4 plugins |
+| Transport | one WebSocket per client: JSON text frames + PCM binary frames |
+| Wake word | openWakeWord models on [tract](https://github.com/sonos/tract) (pure Rust) |
+| Echo cancellation | WebRTC AEC3 |
+| VAD | [earshot](https://crates.io/crates/earshot) |
+| STT / TTS | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx): Parakeet TDT 0.6B, Piper + espeak-ng |
+| LLM | llama.cpp `llama-server`, Qwen3-4B-Instruct (any OpenAI-compatible endpoint works) |
+
+## Quick start (CPU, everything in Docker)
+
+```sh
+scripts/dev cargo build --release
+scripts/dev target/release/companiond setup  # pick STT, voice, LLM; review links; download
+scripts/dev target/release/companion setup   # pick a wake word; set the server address
+scripts/llm &                                # LLM on :8080
+scripts/dev target/release/companiond &      # server on :7700
+scripts/dev target/release/companion ask "what's the weather in Paris?"
+target/release/companion listen              # voice loop on real devices (run on the host)
+```
+
+Run the end-to-end checks with `scripts/dev scripts/e2e.sh`. They cover wake word, intents, server and client tools, a full voice turn, and barge-in over echo.
+
+## CLI
+
+```
+companion setup [--dir D] [--catalog F] [--yes]                      choose and download models (interactive)
+companion listen [--input in.wav --output out.wav --echo G] [-v]   always-on voice loop
+companion ask <text> [--speak]                                      text turn
+companion detect <wav>                                              wake word scores
+companion devices                                                   audio devices
+
+companiond setup [--dir D] [--catalog F] [--yes]                     choose and download models (interactive)
+companiond [serve]                                                  run the server
+companiond say <text>... [-o out.wav] [--gap S]                     TTS to a file
+companiond transcribe <wav>                                         STT a file
+companiond tool [name] [json-args] [--text utterance]               run or list plugin tools
+```
+
+Both take `-c <config.toml>`. The defaults are `config/client.toml` and `config/server.toml`.
+
+## Layout
+
+```
+crates/proto    WebSocket transport + messages
+crates/script   Lua plugin host (shared)
+crates/setup    interactive model download (shared)
+crates/server   companiond
+crates/client   companion
+plugins/        server/ and client/ Lua plugins
+config/         client.toml, server.toml, catalog.toml (model registry: all download links)
+prompts/        system prompt template
+scripts/        dev (docker), llm, e2e.sh, licenses.sh
+docs/           architecture, protocol, plugins, building (incl. Jetson)
+```
+
+## Docs
+
+- [Architecture](docs/architecture.md): data flow, threads, barge-in, measurements
+- [Protocol](docs/protocol.md): WebSocket frames and every message
+- [Plugins](docs/plugins.md): writing Lua tools and hooks
+- [Building](docs/building.md): Docker, setup and models, Jetson GPU build, your own wake word
+- [Licences](docs/licenses.md): project terms, bundled code, model and service terms ([all crates](docs/third-party.md))
+
+## Licence
+
+Copyright (C) 2026 The companion contributors. Licensed under the GNU General Public License v3.0 or later; see [LICENSE](LICENSE). It comes with no warranty. Models are downloaded separately under their own licences; some are non-commercial, see [docs/licenses.md](docs/licenses.md).

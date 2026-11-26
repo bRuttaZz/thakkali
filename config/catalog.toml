@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Model registry for `companiond setup` and `companion setup`.
+#
+# Edit the links here when an upstream moves; no rebuild is needed. Setup reads, in order:
+# `--catalog <file>`, then `<working dir>/config/catalog.toml`, then the copy built into the binary.
+# Check that every link still resolves with: scripts/dev cargo test -p setup -- --ignored
+#
+# Each entry: label, detail (optional), url, size_mb, license.
+# A `.tar.bz2` url is unpacked into models/<kind>/<archive name>; any other url is saved as models/<kind>/<file name>.
+# The first entry of each list is the default.
+
+# Speech recognition (sherpa-onnx offline transducers). model_type: "nemo_transducer" or "transducer".
+[[stt]]
+label = "Parakeet TDT 0.6B v2 (int8)"
+detail = "English, best accuracy"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2"
+size_mb = 482
+license = "CC-BY-4.0"
+model_type = "nemo_transducer"
+
+[[stt]]
+label = "Parakeet TDT 0.6B v3 (int8)"
+detail = "25 European languages"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+size_mb = 487
+license = "CC-BY-4.0"
+model_type = "nemo_transducer"
+
+[[stt]]
+label = "Zipformer small (int8)"
+detail = "English, light, for weak CPUs"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-small-en-2023-06-26.tar.bz2"
+size_mb = 112
+license = "Apache-2.0"
+model_type = "transducer"
+
+# Piper voices (sherpa-onnx packaging). Model files are MIT; the licence shown is the training dataset's.
+[[voice]]
+label = "US English, male (kusal, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kusal-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset licence unstated (Mycroft mimic2; fine-tuned from lessac)"
+
+[[voice]]
+label = "US English, female (hfc_female, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_female-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset CC BY-NC-SA 4.0"
+
+[[voice]]
+label = "US English, male (hfc_male, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_male-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset CC BY-NC-SA 4.0"
+
+[[voice]]
+label = "US English, male (joe, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset CC0"
+
+[[voice]]
+label = "US English, female (kristin, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kristin-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset public domain"
+
+[[voice]]
+label = "US English, female (ljspeech, high)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ljspeech-high.tar.bz2"
+size_mb = 116
+license = "model MIT, dataset public domain"
+
+[[voice]]
+label = "US English, male (ryan, high)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-high.tar.bz2"
+size_mb = 116
+license = "model MIT, dataset CC BY-NC-SA 4.0"
+
+[[voice]]
+label = "US English, female (lessac, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset Blizzard 2013 Lessac licence"
+
+[[voice]]
+label = "US English, 904 speakers (libritts_r)"
+detail = "set [tts] speaker"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2"
+size_mb = 82
+license = "model MIT, dataset CC BY 4.0"
+
+[[voice]]
+label = "British English, female (alba, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alba-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset CC BY 4.0"
+
+[[voice]]
+label = "British English, female (cori, high)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-cori-high.tar.bz2"
+size_mb = 116
+license = "model MIT, dataset public domain"
+
+[[voice]]
+label = "British English, male (northern, medium)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-northern_english_male-medium.tar.bz2"
+size_mb = 67
+license = "model MIT, dataset CC BY-SA"
+
+# Language models (GGUF for llama.cpp). thinking = true turns the model's thinking mode off in the config.
+[[llm]]
+label = "Qwen3-4B-Instruct-2507 Q4_K_M"
+detail = "balanced, good tool use"
+url = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+size_mb = 2500
+license = "Apache-2.0"
+
+[[llm]]
+label = "Qwen3-4B-Instruct-2507 Q8_0"
+detail = "higher quality, slower"
+url = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q8_0.gguf"
+size_mb = 4280
+license = "Apache-2.0"
+
+[[llm]]
+label = "Qwen3-1.7B Q8_0"
+detail = "fastest, simpler answers"
+url = "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf"
+size_mb = 1830
+license = "Apache-2.0"
+thinking = true
+
+[[llm]]
+label = "Qwen3-8B Q4_K_M"
+detail = "smartest; tight on an 8 GB Jetson"
+url = "https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf"
+size_mb = 5030
+license = "Apache-2.0"
+thinking = true
+
+# Wake word (openWakeWord): two shared feature models, plus one wake word model.
+[wake.melspectrogram]
+label = "openWakeWord melspectrogram"
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx"
+size_mb = 1
+license = "Apache-2.0"
+
+[wake.embedding]
+label = "openWakeWord speech embedding"
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx"
+size_mb = 1
+license = "Apache-2.0"
+
+[[wake.models]]
+label = "\"Hey Jarvis\""
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.onnx"
+size_mb = 2
+license = "CC BY-NC-SA 4.0"
+
+[[wake.models]]
+label = "\"Alexa\""
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/alexa_v0.1.onnx"
+size_mb = 1
+license = "CC BY-NC-SA 4.0"
+
+[[wake.models]]
+label = "\"Hey Mycroft\""
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_mycroft_v0.1.onnx"
+size_mb = 1
+license = "CC BY-NC-SA 4.0"
+
+[[wake.models]]
+label = "\"Hey Rhasspy\""
+url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_rhasspy_v0.1.onnx"
+size_mb = 1
+license = "CC BY-NC-SA 4.0"

@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! One client connection: reads frames, runs turns (STT → LLM/tools → TTS), writes replies.
+
+use crate::config::Config;
+use crate::llm::Llm;
+use crate::speech::{Stt, Tts};
+use crate::text::{Sentences, speakable};
+use anyhow::{Result, bail};
+use proto::{Frame, Link, Msg, ToolSpec, from_pcm, to_pcm};
+use script::{Plugins, speak_of};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+const MAX_TOOL_ROUNDS: usize = 4;
+const MAX_UTTERANCE: usize = proto::MIC_RATE as usize * 30;
+const REMOTE_TOOL_TIMEOUT: Duration = Duration::from_secs(20);
+const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub struct Engines {
+    pub cfg: Config,
+    pub stt: Stt,
+    pub tts: Tts,
+    pub llm: Llm,
+    pub plugins: Plugins,
+}
+
+struct Out(Sender<Frame>);
+
+impl Out {
+    fn msg(&self, m: &Msg) -> Result<()> {
+        Ok(self.0.send(Frame::Msg(m.clone()))?)
+    }
+    fn audio(&self, pcm: &[i16]) -> Result<()> {
+        Ok(self.0.send(Frame::Audio(pcm.to_vec()))?)
+    }
+}
+
+struct Session {
+    eng: Arc<Engines>,
+    out: Out,
+    remote_tools: Vec<ToolSpec>,
+    history: Mutex<Vec<Value>>,
+    pending: Mutex<HashMap<String, Sender<Value>>>,
+    calls: AtomicU64,
+}
+
+struct Turn {
+    id: u32,
+    speak: bool,
+    audio: Option<Vec<i16>>,
+    cancel: Arc<AtomicBool>,
+}
+
+enum Input {
+    Text(String),
+    Audio(Vec<i16>),
+}
+
+pub fn handle(stream: TcpStream, eng: Arc<Engines>, id: u64) -> Result<()> {
+    let Link { tx, rx } = proto::accept(stream)?;
+    let Ok(Frame::Msg(Msg::Hello { version, token, client, tools })) = rx.recv_timeout(HELLO_TIMEOUT) else {
+        bail!("expected hello");
+    };
+    let out = Out(tx);
+    if version != proto::VERSION || (!eng.cfg.token.is_empty() && token != eng.cfg.token) {
+        out.msg(&Msg::Error { turn: None, message: "unsupported version or bad token".into() })?;
+        bail!("rejected {client}");
+    }
+    eprintln!("session {id}: {client} connected ({} client tools)", tools.len());
+    out.msg(&Msg::Welcome { session: id, name: eng.cfg.name.clone() })?;
+
+    let s = Arc::new(Session {
+        eng,
+        out,
+        remote_tools: tools,
+        history: Mutex::new(Vec::new()),
+        pending: Mutex::new(HashMap::new()),
+        calls: AtomicU64::new(0),
+    });
+    let mut current: Option<Turn> = None;
+    for frame in rx {
+        match frame {
+            Frame::Audio(pcm) => {
+                if let Some(buf) = current.as_mut().and_then(|t| t.audio.as_mut())
+                    && buf.len() < MAX_UTTERANCE
+                {
+                    buf.extend(pcm);
+                }
+            }
+            Frame::Msg(Msg::TurnStart { turn, text, speak }) => {
+                if let Some(t) = current.take() {
+                    t.cancel.store(true, Ordering::Relaxed);
+                }
+                let t = Turn { id: turn, speak, audio: text.is_none().then(Vec::new), cancel: Arc::default() };
+                if let Some(text) = text {
+                    start(&s, &t, Input::Text(text));
+                }
+                current = Some(t);
+            }
+            Frame::Msg(Msg::AudioEnd { turn }) => {
+                if let Some(t) = current.as_mut().filter(|t| t.id == turn)
+                    && let Some(audio) = t.audio.take()
+                {
+                    start(&s, t, Input::Audio(audio));
+                }
+            }
+            Frame::Msg(Msg::Cancel { turn }) => {
+                if let Some(t) = current.as_ref().filter(|t| t.id == turn) {
+                    t.cancel.store(true, Ordering::Relaxed);
+                }
+            }
+            Frame::Msg(Msg::ToolResult { id, result }) => {
+                if let Some(tx) = s.pending.lock().unwrap().remove(&id) {
+                    let _ = tx.send(result);
+                }
+            }
+            Frame::Msg(m) => eprintln!("session {id}: ignoring {m:?}"),
+        }
+    }
+    if let Some(t) = current {
+        t.cancel.store(true, Ordering::Relaxed);
+    }
+    eprintln!("session {id}: closed");
+    Ok(())
+}
+
+fn start(s: &Arc<Session>, t: &Turn, input: Input) {
+    let (s, id, speak, cancel) = (s.clone(), t.id, t.speak, t.cancel.clone());
+    thread::spawn(move || {
+        if let Err(e) = run_turn(&s, id, input, speak, &cancel) {
+            eprintln!("turn {id}: {e:#}");
+            let _ = s.out.msg(&Msg::Error { turn: Some(id), message: format!("{e:#}") });
+        }
+        let _ = s.out.msg(&Msg::TurnEnd { turn: id });
+    });
+}
+
+fn run_turn(s: &Arc<Session>, turn: u32, input: Input, speak: bool, cancel: &Arc<AtomicBool>) -> Result<()> {
+    let text = match input {
+        Input::Text(t) => t,
+        Input::Audio(pcm) => s.eng.stt.transcribe(proto::MIC_RATE, &from_pcm(&pcm)),
+    };
+    s.out.msg(&Msg::Transcript { turn, text: text.clone() })?;
+    if text.is_empty() || cancel.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    s.eng.plugins.emit("transcript", &json!({ "text": text }));
+
+    let voice = Voice::start(s.clone(), turn, speak, cancel.clone());
+    let reply = respond(s, turn, &text, &voice, cancel);
+    voice.finish();
+    let reply = reply?;
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    s.eng.plugins.emit("reply", &json!({ "text": text, "reply": reply }));
+    let mut h = s.history.lock().unwrap();
+    h.push(json!({ "role": "user", "content": text }));
+    h.push(json!({ "role": "assistant", "content": reply }));
+    let keep = s.eng.cfg.history * 2;
+    if h.len() > keep {
+        let drop = h.len() - keep;
+        h.drain(..drop);
+    }
+    Ok(())
+}
+
+fn respond(s: &Session, turn: u32, text: &str, voice: &Voice, cancel: &AtomicBool) -> Result<String> {
+    let say = |said: &str| -> Result<String> {
+        s.out.msg(&Msg::Reply { turn, delta: said.to_string() })?;
+        voice.say(said);
+        Ok(said.to_string())
+    };
+
+    if let Some(name) = s.eng.plugins.intent(text) {
+        s.out.msg(&Msg::Tool { turn, name: name.clone() })?;
+        if let Some(said) = speak_of(&s.eng.plugins.call(&name, &json!({}), Some(text))?) {
+            return say(said);
+        }
+    }
+
+    let mut messages = vec![json!({ "role": "system", "content": s.eng.cfg.system_prompt()? })];
+    messages.extend(s.history.lock().unwrap().iter().cloned());
+    messages.push(json!({ "role": "user", "content": text }));
+    let mut tools = s.eng.plugins.specs();
+    tools.extend(s.remote_tools.iter().cloned());
+
+    let mut reply = String::new();
+    for _ in 0..MAX_TOOL_ROUNDS {
+        let mut sentences = Sentences::default();
+        let c = s.eng.llm.chat(&messages, &tools, cancel, |d| {
+            reply.push_str(d);
+            let _ = s.out.msg(&Msg::Reply { turn, delta: d.to_string() });
+            sentences.push(d).iter().for_each(|x| voice.say(x));
+        })?;
+        if let Some(rest) = sentences.flush() {
+            voice.say(&rest);
+        }
+        if c.tool_calls.is_empty() || cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let calls: Vec<Value> = c
+            .tool_calls
+            .iter()
+            .map(|t| json!({ "id": t.id, "type": "function", "function": { "name": t.name, "arguments": t.args } }))
+            .collect();
+        messages.push(json!({ "role": "assistant", "content": c.text, "tool_calls": calls }));
+        for call in c.tool_calls {
+            s.out.msg(&Msg::Tool { turn, name: call.name.clone() })?;
+            let args = serde_json::from_str(&call.args).unwrap_or(json!({}));
+            let result = s.call_tool(&call.name, &args).unwrap_or_else(|e| json!({ "error": format!("{e:#}") }));
+            if let Some(said) = speak_of(&result) {
+                return Ok(reply + &say(said)?);
+            }
+            let content = result.as_str().map(String::from).unwrap_or_else(|| result.to_string());
+            messages.push(json!({ "role": "tool", "tool_call_id": call.id, "content": content }));
+        }
+    }
+    Ok(reply)
+}
+
+impl Session {
+    fn call_tool(&self, name: &str, args: &Value) -> Result<Value> {
+        if self.eng.plugins.has(name) {
+            return self.eng.plugins.call(name, args, None);
+        }
+        if !self.remote_tools.iter().any(|t| t.name == name) {
+            bail!("unknown tool {name}");
+        }
+        let id = format!("c{}", self.calls.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = mpsc::channel();
+        self.pending.lock().unwrap().insert(id.clone(), tx);
+        self.out.msg(&Msg::ToolCall { id: id.clone(), name: name.into(), args: args.clone() })?;
+        let res = rx.recv_timeout(REMOTE_TOOL_TIMEOUT);
+        self.pending.lock().unwrap().remove(&id);
+        Ok(res?)
+    }
+}
+
+/// Speaks sentences on a worker thread so synthesis overlaps generation.
+struct Voice {
+    tx: Option<Sender<String>>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Voice {
+    fn start(s: Arc<Session>, turn: u32, enabled: bool, cancel: Arc<AtomicBool>) -> Self {
+        if !enabled {
+            return Self { tx: None, worker: None };
+        }
+        let (tx, rx) = mpsc::channel::<String>();
+        let worker = thread::spawn(move || {
+            let rate = s.eng.tts.rate();
+            let mut started = false;
+            for sentence in rx {
+                let text = speakable(&sentence);
+                if text.is_empty() || cancel.load(Ordering::Relaxed) {
+                    continue;
+                }
+                let pcm = to_pcm(&s.eng.tts.synth(&text));
+                if !started {
+                    started = s.out.msg(&Msg::AudioStart { turn, rate }).is_ok();
+                }
+                for chunk in pcm.chunks(rate as usize / 10) {
+                    if cancel.load(Ordering::Relaxed) || s.out.audio(chunk).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        Self { tx: Some(tx), worker: Some(worker) }
+    }
+
+    fn say(&self, sentence: &str) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(sentence.to_string());
+        }
+    }
+
+    fn finish(mut self) {
+        self.tx.take();
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+    }
+}
