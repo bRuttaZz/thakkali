@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `companion setup`: choose and download the wake word models, then write a working directory.
+//! `thakkali setup`: choose and download the wake word models, then write a working directory.
 
 use anyhow::{Context, Result};
 use setup::{Catalog, Choice, Entry, Ui};
@@ -48,7 +48,7 @@ pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<
     }
 
     let config = format!(
-        r#"# Written by `companion setup`. Relative paths resolve against this file's directory.
+        r#"# Written by `thakkali setup`. Relative paths resolve against this file's directory.
 server = "{server}"
 token = "{token}"
 plugins = "../plugins/client"
@@ -57,7 +57,8 @@ plugins = "../plugins/client"
 melspectrogram = "../{mel}"
 embedding = "../{emb}"
 model = "../models/wakeword/{wake_file}"
-threshold = 0.5   # tune with `companion detect <recording.wav>`
+threshold = 0.5   # tune with `thakkali detect <recording.wav>`
+patience = 1      # consecutive 80 ms frames over the threshold needed to wake
 
 [listen]
 vad_threshold = 0.5
@@ -66,7 +67,7 @@ start_timeout_ms = 5000
 max_ms = 15000
 
 [audio]
-input = ""    # substring of a device name (see `companion devices`); empty = system default
+input = ""    # substring of a device name (see `thakkali devices`); empty = system default
 output = ""
 echo_cancel = true
 # Off by default: in tests both lowered wake word scores while talking over the reply.
@@ -76,7 +77,7 @@ duck = 0.3   # playback volume while you talk over a reply
 
 # Per-plugin settings: [plugin.<file stem>]
 [plugin.state]
-file = ""   # empty = $XDG_RUNTIME_DIR/companion.state
+file = ""   # empty = $XDG_RUNTIME_DIR/thakkali.state
 "#,
         mel = cat.wake.melspectrogram.dest("wakeword").display(),
         emb = cat.wake.embedding.dest("wakeword").display(),
@@ -94,7 +95,7 @@ file = ""   # empty = $XDG_RUNTIME_DIR/companion.state
 
     let cfg = dir.join("config/client.toml");
     ui.heading("Next");
-    eprintln!("  companion -c {} devices      # check your mic and speaker", cfg.display());
-    eprintln!("  companion -c {} listen       # start the voice loop", cfg.display());
+    eprintln!("  thakkali -c {} devices      # check your mic and speaker", cfg.display());
+    eprintln!("  thakkali -c {} listen       # start the voice loop", cfg.display());
     Ok(())
 }

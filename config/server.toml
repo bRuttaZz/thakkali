@@ -1,5 +1,5 @@
 # Server config. Relative paths resolve against this file's directory.
-name = "mini-one"
+name = "Thakkali"
 listen = "0.0.0.0:7700"
 token = ""
 prompt = "../prompts/system.md"

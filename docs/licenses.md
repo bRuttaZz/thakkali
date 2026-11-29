@@ -4,7 +4,7 @@
 
 ## This project
 
-Copyright (C) 2026 The companion contributors.
+Copyright (C) 2026 The Thakkali contributors.
 
 The source code in this repository is licensed under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`). The full text is in [`LICENSE`](../LICENSE). Every source file carries an `SPDX-License-Identifier: GPL-3.0-or-later` line. The Lua plugins, prompt template, configs, scripts and docs are under the same licence.
 
@@ -33,7 +33,7 @@ Running the software yourself, including on your own LAN, is not distribution, a
 
 ### Why GPL
 
-`companiond` links **espeak-ng** (through `piper-phonemize`) and embeds espeak-ng's data, both GPL-3.0-or-later. Any distributed server binary is therefore a GPL-3.0 work. Using the same licence for the whole project keeps that simple.
+`thakkalid` links **espeak-ng** (through `piper-phonemize`) and embeds espeak-ng's data, both GPL-3.0-or-later. Any distributed server binary is therefore a GPL-3.0 work. Using the same licence for the whole project keeps that simple.
 
 ## Bundled native code
 
@@ -41,15 +41,15 @@ These are compiled or statically linked into the binaries; they are not Rust cra
 
 | component | in | licence | notes |
 |---|---|---|---|
-| espeak-ng (+ `espeak-ng-data`, ucd-tools) | `companiond` | GPL-3.0-or-later | via `piper-phonemize`; phonemizer for Piper voices |
-| piper-phonemize | `companiond` | GPL-3.0-or-later | |
-| sherpa-onnx | `companiond` | Apache-2.0 | STT/TTS runtime (prebuilt static libraries) |
-| ONNX Runtime | `companiond` | MIT | bundled in sherpa-onnx |
-| kaldi-native-fbank, kaldi-decoder, kaldi-native-io, kaldifst/OpenFst, ssentencepiece | `companiond` | Apache-2.0 | bundled in sherpa-onnx |
-| kissfft | `companiond` | BSD-3-Clause | bundled in sherpa-onnx |
-| utf8proc | `companiond` | MIT | bundled in sherpa-onnx |
-| WebRTC audio processing (PulseAudio's packaging) | `companion` | BSD-3-Clause | echo cancellation |
-| Abseil | `companion` | Apache-2.0 | dependency of WebRTC APM |
+| espeak-ng (+ `espeak-ng-data`, ucd-tools) | `thakkalid` | GPL-3.0-or-later | via `piper-phonemize`; phonemizer for Piper voices |
+| piper-phonemize | `thakkalid` | GPL-3.0-or-later | |
+| sherpa-onnx | `thakkalid` | Apache-2.0 | STT/TTS runtime (prebuilt static libraries) |
+| ONNX Runtime | `thakkalid` | MIT | bundled in sherpa-onnx |
+| kaldi-native-fbank, kaldi-decoder, kaldi-native-io, kaldifst/OpenFst, ssentencepiece | `thakkalid` | Apache-2.0 | bundled in sherpa-onnx |
+| kissfft | `thakkalid` | BSD-3-Clause | bundled in sherpa-onnx |
+| utf8proc | `thakkalid` | MIT | bundled in sherpa-onnx |
+| WebRTC audio processing (PulseAudio's packaging) | `thakkali` | BSD-3-Clause | echo cancellation |
+| Abseil | `thakkali` | Apache-2.0 | dependency of WebRTC APM |
 | Lua 5.4 | both | MIT | vendored by `mlua` |
 | bzip2 (pure-Rust port) | both | bzip2-1.0.6 (BSD-style) | unpacking model archives |
 
@@ -65,7 +65,7 @@ All 319 crates compiled into the binaries are listed with versions in [third-par
 
 ## Models
 
-**Models are not part of this repository** and are not covered by its licence. `companiond setup` and `companion setup` download them from their publishers, using the links in `config/catalog.toml`, after showing each URL and licence, and only once you confirm. Your use of a model is governed by that model's terms.
+**Models are not part of this repository** and are not covered by its licence. `thakkalid setup` and `thakkali setup` download them from their publishers, using the links in `config/catalog.toml`, after showing each URL and licence, and only once you confirm. Your use of a model is governed by that model's terms.
 
 | model | used for | licence | key obligations |
 |---|---|---|---|
@@ -76,6 +76,7 @@ All 319 crates compiled into the binaries are listed with versions in [third-par
 | Qwen3-4B-Instruct-2507, Qwen3-1.7B, Qwen3-8B (Alibaba Qwen, GGUF by unsloth) | LLM | Apache-2.0 | keep licence and notices |
 | openWakeWord `melspectrogram`, `embedding_model` | wake word features | Apache-2.0 | keep notices |
 | openWakeWord pretrained wake words (hey_jarvis, alexa, hey_mycroft, hey_rhasspy) | wake word | CC BY-NC-SA 4.0 | non-commercial only, credit, share-alike |
+| hey_thakkali (trained here, [training/wakeword](../training/wakeword/README.md)) | wake word | trained on research data (ACAV100M, AudioSet); the first model also on CC BY-NC MMS-TTS clips | personal, non-commercial |
 
 Dataset licences of the Piper voices offered in setup:
 

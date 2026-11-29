@@ -2,3 +2,7 @@
 /.cache
 /models/*
 !/models/README.md
+!/models/wakeword
+
+/models/wakeword/*
+!/models/wakeword/hey_thakkali.onnx

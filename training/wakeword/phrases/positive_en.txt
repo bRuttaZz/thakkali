@@ -1,0 +1,42 @@
+# Wake word for the English multi-speaker voice (LibriTTS-R, 904 speakers).
+# A line in /slashes/ is IPA fed straight to the voice; other lines are spelled text read by espeak (en-us).
+# Kerala "Thakkali" is /t̪ɐkːaːɭi/: dental t (not "th" as in "thin"), short first a, held k, long aa,
+# retroflex l (as in keralam, vallam). English voices have no retroflex l, so the lines vary around it:
+# clear l, dark l, an r-coloured l, and stress on either syllable. Repeat a line to weight it.
+/hˈeɪ tɐkˈɑːli/
+/hˈeɪ tɐkˈɑːli/
+/hˈeɪ tɐkˈɑːli/
+/hˈeɪ tʌkˈɑːli/
+/hˈeɪ tʌkˈɑːli/
+/hˈeɪ təkˈɑːli/
+/hˈeɪ tɐkˈkɑːli/
+/hˈeɪ tɐk kˈɑːli/
+/hˈeɪ tˈʌkɑːli/
+/hˈeɪ tˈɐkɑːli/
+/hˈeɪ tɐkˈɑːɫi/
+/hˈeɪ tɐkˈɑːɫi/
+/hˈeɪ tʌkˈɑːɫiː/
+/hˈeɪ tɐkˈɑːɹli/
+/hˈeɪ tɐkˈɑːɭi/
+/hˈe tɐkˈɑːli/
+/hˈe tɐkˈɑːli/
+/hˈeː tɐkˈɑːli/
+/hˈeː tʌkˈɑːɫi/
+/hˈeɪ, tɐkˈɑːli/
+/hˈeɪ tɑkˈɑːli/
+/hˈeɪ tɐkˈɑːliː/
+/hˈeɪ tɐkˈaːli/
+# First-syllable stress, as a UK English IPA reader says it well (θˈækɑːliː), and the same with a dental t
+/hˈeɪ θˈækɑːliː/
+/hˈeɪ θˈækɑːliː/
+/hˈeɪ θˈækɑːli/
+/hˈeɪ tˈækɑːliː/
+/hˈeɪ tˈækɑːliː/
+/hˈeɪ tˈɐkɑːliː/
+/hˈe tˈækɑːliː/
+# a few English-reader styles ("th" as in thin, flatter vowels)
+hey thakkali
+hey thakaali
+hey thuckaali
+hey takkaali
+hey tuckaalee

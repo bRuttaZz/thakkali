@@ -62,7 +62,7 @@ Example handshake:
 
 ```json
 {"type":"hello","version":1,"token":"","client":"laptop","tools":[{"name":"open_url","description":"…","parameters":{…}}]}
-{"type":"welcome","session":0,"name":"mini-one"}
+{"type":"welcome","session":0,"name":"Thakkali"}
 ```
 
 ## Compatibility and security

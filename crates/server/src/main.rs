@@ -15,9 +15,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 #[derive(Parser)]
-#[command(about = "Voice companion server")]
+#[command(about = "Thakkali voice companion: server")]
 struct Cli {
-    #[arg(short, long, default_value = "config/server.toml", env = "COMPANION_SERVER_CONFIG")]
+    #[arg(short, long, default_value = "config/server.toml", env = "THAKKALI_SERVER_CONFIG")]
     config: PathBuf,
     #[command(subcommand)]
     cmd: Option<Cmd>,

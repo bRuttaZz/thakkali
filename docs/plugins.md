@@ -73,12 +73,12 @@ Client hooks run on their own thread, so a slow hook never blocks audio.
 - `server/weather.lua`: Open-Meteo, no API key.
 - `server/web.lua`: `web_search` (DuckDuckGo HTML, or `[plugin.web] searxng = "http://…"`) and `read_page`.
 - `client/desktop.lua`: `open_url` and `notify` on your computer.
-- `client/state.lua`: writes the current state to `$XDG_RUNTIME_DIR/companion.state`, e.g. to drive a face animation or a status bar.
+- `client/state.lua`: writes the current state to `$XDG_RUNTIME_DIR/thakkali.state`, e.g. to drive a face animation or a status bar.
 
 ## Testing a plugin
 
 ```sh
-companiond tool                                      # list tools
-companiond tool get_weather '{"location":"Paris"}'   # run one
-companiond tool --text "what time is it"             # test intents
+thakkalid tool                                      # list tools
+thakkalid tool get_weather '{"location":"Paris"}'   # run one
+thakkalid tool --text "what time is it"             # test intents
 ```

@@ -3,7 +3,7 @@
 # Run a command in the build container with this repo mounted at /work.
 set -e
 cd "$(dirname "$0")/.."
-IMAGE=${DEV_IMAGE:-companion-build}
+IMAGE=${DEV_IMAGE:-thakkali-build}
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" -f docker/build.Dockerfile docker
 [ -t 0 ] && TTY=-it || TTY=-i
 exec docker run --rm --init $TTY --network host -e TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value 2>/dev/null)}" \

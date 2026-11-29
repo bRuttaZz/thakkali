@@ -1,0 +1,95 @@
+# Near misses for the English voice. Same syntax as positive_en.txt.
+# "thakkali" (tomato) without "hey" must NOT wake it: it is an everyday kitchen word.
+/tɐkˈɑːli/
+/tɐkˈɑːli/
+/tɐkˈɑːɫi/
+/tˈʌkɑːli/
+/tɐkˈɑːli kˈʌɹi/
+/tɐkˈɑːli sˈɑːs/
+/tu kˈiːloʊ tɐkˈɑːli/
+/hˈeɪ kˈɑːli/
+/hˈeɪ tˈɑːli/
+/hˈeɪ tɐkˈɑː/
+/hˈeɪ tɐk/
+/hˈeɪ pɐkˈɑːli/
+/hˈeɪ tɐkˈoːl/
+/hˈeɪ tˈʌkɪli/
+/hˈeɪ tɐkˈæli/
+/hˈeɪ mɐkˈɑːli/
+/hˈeɪ ʃɐkˈɑːli/
+/ˈoʊkeɪ tɐkˈɑːli/
+/hˈaɪ kɐlˈiː/
+/sˈeɪ tɐkˈɑːli/
+/ðˈeɪ tɐkˈɑːli/
+/ɐ tɐkˈɑːli/
+/hˈeɪ ɑːli/
+/hˈeɪ tɐkˈiːlə/
+hey
+hey there
+hey you
+hey kelly
+hey kali
+hey charlie
+hey collie
+hey cali
+hey holly
+hey tackle
+hey tickle
+hey tikka
+hey tequila
+hey cola
+hey koala
+hey talkie
+hey tamale
+hey takeaway
+hey Tokyo
+hey Thakur
+hey Dakota
+hey Camille
+hey Kahlua
+hey taco
+hey tally
+hey valley
+hey daily
+hey Ali
+hey Molly
+hey Sally
+hey Hailey
+hey Natalie
+hey Jarvis
+hey Siri
+hey Google
+hey Alexa
+okay Google
+take a lead
+tackle it
+the color
+a calorie
+cauliflower
+broccoli
+tequila
+tikka masala
+paella
+tomato
+tomato sauce
+a tomato curry
+hey take a look
+hey tell me
+hey come here
+hey, call me
+hey what's up
+hey, how are you
+thank you
+thanks a lot
+good morning
+good night
+turn off the lights
+what time is it
+it's raining today
+I bought some vegetables
+can you pass the salt
+let's go to the market
+I'm cooking dinner
+the kettle is boiling
+where are my keys
+see you later

@@ -26,6 +26,9 @@ pub struct Wake {
     pub model: PathBuf,
     #[serde(default = "defaults::half")]
     pub threshold: f32,
+    /// Consecutive 80 ms scores at or above the threshold needed to wake.
+    #[serde(default = "defaults::one")]
+    pub patience: u32,
 }
 
 #[derive(Deserialize)]
@@ -63,12 +66,13 @@ impl Default for Audio {
 
 mod defaults {
     pub fn half() -> f32 { 0.5 }
+    pub fn one() -> u32 { 1 }
 }
 
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
-            .with_context(|| format!("reading {} (run `companion setup` to create one)", path.display()))?;
+            .with_context(|| format!("reading {} (run `thakkali setup` to create one)", path.display()))?;
         let mut c: Config = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
         let base = path.parent().unwrap_or(Path::new("."));
         for p in [&mut c.plugins, &mut c.wake.melspectrogram, &mut c.wake.embedding, &mut c.wake.model] {

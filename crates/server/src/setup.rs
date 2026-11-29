@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `companiond setup`: choose and download open-weight models, then write a working directory.
+//! `thakkalid setup`: choose and download open-weight models, then write a working directory.
 
 use anyhow::{Context, Result};
 use setup::{Catalog, Choice, Ui, find};
@@ -17,7 +17,7 @@ pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<
         Some(d) => d.display().to_string(),
         None => ui.input("Working directory", ".")?,
     });
-    let name = ui.input("Companion name (used in the system prompt)", "companion")?;
+    let name = ui.input("Companion name (used in the system prompt)", "Thakkali")?;
     let user = ui.input("What should it call you?", "friend")?;
     let token = ui.input("Shared token clients must send (empty = none)", "")?;
     let provider = ui.choose(
@@ -62,7 +62,7 @@ pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<
     };
 
     let config = format!(
-        r#"# Written by `companiond setup`. Relative paths resolve against this file's directory.
+        r#"# Written by `thakkalid setup`. Relative paths resolve against this file's directory.
 name = "{name}"
 listen = "0.0.0.0:{port}"
 token = "{token}"
@@ -130,6 +130,6 @@ default_location = ""
         ),
         None => eprintln!("  1. point [llm] url in config/server.toml at your OpenAI-compatible endpoint"),
     }
-    eprintln!("  2. start the server:\n     companiond -c {}", dir.join("config/server.toml").display());
+    eprintln!("  2. start the server:\n     thakkalid -c {}", dir.join("config/server.toml").display());
     Ok(())
 }

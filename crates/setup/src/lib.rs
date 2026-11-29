@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Interactive setup helpers shared by `companion setup` and `companiond setup`:
+//! Interactive setup helpers shared by `thakkali setup` and `thakkalid setup`:
 //! prompts, a download plan the user confirms, and downloads (optionally unpacking .tar.bz2).
 //!
 //! A working directory always has the repo's layout: `config/`, `models/`, `plugins/`, `prompts/`.

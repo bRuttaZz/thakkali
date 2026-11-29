@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Model registry for `companiond setup` and `companion setup`.
+# Model registry for `thakkalid setup` and `thakkali setup`.
 #
 # Edit the links here when an upstream moves; no rebuild is needed. Setup reads, in order:
 # `--catalog <file>`, then `<working dir>/config/catalog.toml`, then the copy built into the binary.

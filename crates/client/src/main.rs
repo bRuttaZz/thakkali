@@ -13,9 +13,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 #[derive(Parser)]
-#[command(about = "Voice companion client")]
+#[command(about = "Thakkali voice companion: client")]
 struct Cli {
-    #[arg(short, long, default_value = "config/client.toml", env = "COMPANION_CONFIG")]
+    #[arg(short, long, default_value = "config/client.toml", env = "THAKKALI_CONFIG")]
     config: PathBuf,
     #[command(subcommand)]
     cmd: Cmd,
@@ -110,15 +110,20 @@ fn run(cmd: Cmd, cfg: &config::Config) -> Result<()> {
             let mut samples = dsp::Resampler::new(rate, dsp::RATE).process(&proto::from_pcm(&pcm));
             samples.extend(vec![0.0; dsp::RATE as usize]);
             let mut w = wake::WakeWord::new(&cfg.wake.melspectrogram, &cfg.wake.embedding, &cfg.wake.model)?;
-            let mut best = (0.0f32, 0.0f32);
+            let (mut best, mut run, mut longest) = ((0.0f32, 0.0f32), 0u32, 0u32);
             for (i, chunk) in samples.chunks(dsp::FRAME).enumerate() {
                 if let Some(sc) = w.push(chunk)? {
                     if sc > best.0 {
                         best = (sc, i as f32 / 100.0);
                     }
+                    run = if sc >= cfg.wake.threshold { run + 1 } else { 0 };
+                    longest = longest.max(run);
                 }
             }
-            println!("max score {:.3} at {:.2}s (threshold {})", best.0, best.1, cfg.wake.threshold);
+            println!(
+                "max score {:.3} at {:.2}s (threshold {}), {} frames in a row over it (patience {})",
+                best.0, best.1, cfg.wake.threshold, longest, cfg.wake.patience
+            );
             Ok(())
         }
         Cmd::Devices | Cmd::Setup { .. } => unreachable!(),

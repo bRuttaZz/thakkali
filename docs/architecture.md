@@ -2,14 +2,14 @@
 
 Two binaries talk over one WebSocket on the LAN.
 
-- **`companion`** is the client. It runs on the laptop (later Android): mic and speaker, echo cancellation, wake word, VAD, console UI, Lua plugins.
-- **`companiond`** is the server. It runs on the Jetson: STT, LLM orchestration, tools, TTS, Lua plugins.
+- **`thakkali`** is the client. It runs on the laptop (later Android): mic and speaker, echo cancellation, wake word, VAD, console UI, Lua plugins.
+- **`thakkalid`** is the server. It runs on the Jetson: STT, LLM orchestration, tools, TTS, Lua plugins.
 
 The LLM runs as a separate `llama-server` process (llama.cpp, OpenAI-compatible HTTP). That keeps CUDA and model swaps out of our build, and any OpenAI-compatible endpoint works.
 
 ```mermaid
 flowchart LR
-  subgraph Client["companion (laptop)"]
+  subgraph Client["thakkali (laptop)"]
     MIC[mic] --> RS1[resample 16 kHz] --> AEC[WebRTC AEC3]
     AEC --> WW[openWakeWord<br/>tract]
     AEC --> VAD[earshot VAD]
@@ -18,7 +18,7 @@ flowchart LR
     PLAY -- played samples --> AEC
     CLUA[Lua plugins<br/>hooks + local tools]
   end
-  subgraph Server["companiond (Jetson)"]
+  subgraph Server["thakkalid (Jetson)"]
     STT[Parakeet TDT<br/>sherpa-onnx]
     ORCH[turn pipeline<br/>intents → LLM → tools]
     SLUA[Lua plugins<br/>tools]
@@ -37,8 +37,8 @@ flowchart LR
 ```mermaid
 sequenceDiagram
   participant U as User
-  participant C as companion
-  participant S as companiond
+  participant C as thakkali
+  participant S as thakkalid
   participant L as llama-server
   U->>C: "Hey <name>, what's the weather in Paris?"
   C->>C: wake word fires

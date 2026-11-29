@@ -1,0 +1,24 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.1.2+cpu
+torchaudio==2.1.2+cpu
+numpy==1.26.4
+scipy==1.11.4
+scikit-learn==1.3.2
+onnxruntime==1.16.3
+onnx==1.15.0
+pyyaml==6.0.2
+tqdm==4.67.1
+soundfile==0.12.1
+pyarrow==17.0.0
+mutagen==1.47.0
+torchinfo==1.8.0
+torchmetrics==1.2.0
+speechbrain==0.5.16
+audiomentations==0.33.0
+torch-audiomentations==0.11.0
+acoustics==0.2.6
+pronouncing==0.2.0
+webrtcvad-wheels==2.0.11.post1
+piper-phonemize==1.1.0
+piper-tts==1.2.0
+huggingface_hub==0.36.2

@@ -5,7 +5,7 @@ local path
 
 local function target(cfg)
   if cfg.file and cfg.file ~= "" then return cfg.file end
-  return (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/companion.state"
+  return (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/thakkali.state"
 end
 
 return {

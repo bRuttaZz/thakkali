@@ -5,6 +5,6 @@
 set -e
 cd "$(dirname "$0")/.."
 MODEL=${MODEL:-Qwen3-4B-Instruct-2507-Q4_K_M.gguf}
-exec docker run --rm --init --name companion-llm --network host \
+exec docker run --rm --init --name thakkali-llm --network host \
   -v "$PWD/models/llm:/models:ro" ghcr.io/ggml-org/llama.cpp:server \
   -m "/models/$MODEL" --host 127.0.0.1 --port "${PORT:-8080}" --jinja -c 8192 -t "${THREADS:-8}" "$@"

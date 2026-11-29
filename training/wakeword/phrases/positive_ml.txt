@@ -1,0 +1,14 @@
+# Wake word for the Malayalam voices (Piper arjun/meera via espeak "ml", and MMS-TTS).
+# Malayalam script is read as is. /IPA/ lines are used by the Piper voices only (MMS reads script).
+ഹേയ് തക്കാളി
+ഹേയ് തക്കാളി
+ഹേയ് തക്കാളി
+ഹേ തക്കാളി
+ഹേ തക്കാളി
+ഹേയ്, തക്കാളി
+ഹേയ് തക്കാളീ
+ഹേയ് തക്കാളി!
+/hˈeː tɐkːˈaːɭi/
+/hˈeːj tɐkːˈaːɭi/
+/hˈeː tɐkːaːɭˈiː/
+/hˈeɪ tɐkːˈaːɭi/

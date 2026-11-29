@@ -6,8 +6,9 @@ plugins = "../plugins/client"
 [wake]
 melspectrogram = "../models/wakeword/melspectrogram.onnx"
 embedding = "../models/wakeword/embedding_model.onnx"
-model = "../models/wakeword/hey_jarvis_v0.1.onnx"   # replace with your own wake word model
-threshold = 0.5
+model = "../models/wakeword/hey_thakkali_v1.onnx"   # trained in training/wakeword
+threshold = 0.7
+patience = 2   # consecutive 80 ms frames over the threshold needed to wake
 
 [listen]
 vad_threshold = 0.5
@@ -16,8 +17,8 @@ start_timeout_ms = 5000
 max_ms = 15000
 
 [audio]
-input = ""    # substring of a device name; empty = system default
-output = ""
+input = "PulseAudio Sound Server"    # substring of a device name; empty = system default
+output = "PulseAudio Sound Server"
 echo_cancel = true
 # Off by default: in tests both lowered wake word scores while talking over the reply.
 noise_suppression = false
@@ -26,4 +27,4 @@ duck = 0.3   # playback volume while you talk over a reply
 
 # Per-plugin settings: [plugin.<file stem>]
 [plugin.state]
-file = ""   # empty = $XDG_RUNTIME_DIR/companion.state
+file = ""   # empty = $XDG_RUNTIME_DIR/thakkali.state

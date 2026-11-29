@@ -84,7 +84,7 @@ impl Config {
     /// Loads a TOML config; relative paths resolve against the config file's directory.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
-            .with_context(|| format!("reading {} (run `companiond setup` to create one)", path.display()))?;
+            .with_context(|| format!("reading {} (run `thakkalid setup` to create one)", path.display()))?;
         let mut c: Config = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
         let base = path.parent().unwrap_or(Path::new("."));
         for p in [

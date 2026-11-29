@@ -71,6 +71,7 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
     let mut state = State::Idle;
     let mut uplink: Vec<i16> = Vec::with_capacity(UPLINK);
     let mut refractory = 0;
+    let mut above = 0u32;
     let mut idle_since = Instant::now();
     let mut last_voice = Instant::now() - DUCK_HOLD;
     let (mut frames, mut was_playing) = (0u64, false);
@@ -123,8 +124,12 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
             if verbose && let Some(sc) = score.filter(|sc| *sc > 0.1) {
                 eprintln!("  [{t:6.2}s] wake {sc:.2}");
             }
-            if score.is_some_and(|sc| sc >= cfg.wake.threshold) && refractory == 0 && !matches!(state, State::Listening(_)) {
+            if let Some(sc) = score {
+                above = if sc >= cfg.wake.threshold { above + 1 } else { 0 };
+            }
+            if score.is_some() && above >= cfg.wake.patience && refractory == 0 && !matches!(state, State::Listening(_)) {
                 refractory = REFRACTORY_FRAMES;
+                above = 0;
                 if matches!(state, State::Replying) {
                     s.cancel()?;
                     io.player.clear();
