@@ -1,5 +1,7 @@
 # Thakkali (`\θˈækɑːliː\`)
 
+![thakkali-logo](./docs/logo-160.png)
+
 Thakkali is a local voice companion. A small always-on client listens for its name and streams your speech to a server on your LAN (built for a Jetson Orin Nano). The server transcribes it, answers with a small LLM that can use tools (web search, weather, time, your own Lua scripts), and streams the spoken reply back. You can talk over a reply to interrupt it.
 
 Everything runs locally and is open source, GPL-3.0-or-later. The companion's name is configuration, not code.
