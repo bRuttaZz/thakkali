@@ -1,5 +1,9 @@
 # Thakkali (`\θˈækɑːliː\`)
 
+[![GPLv3 License](https://img.shields.io/badge/License-GPL%20v3-yellow.svg)](https://opensource.org/licenses/)
+![Workflow status](https://github.com/bruttazz/thakkali/actions/workflows/release.yml/badge.svg)
+[![Release](https://img.shields.io/github/release/bruttazz/thakkali.svg?style=flat-square)](https://github.com/bruttazz/thakkali/releases/latest)
+
 ![thakkali-logo](./docs/logo-160.png)
 
 Thakkali is a local voice companion. A small always-on client listens for its name and streams your speech to a server on your LAN (built for a Jetson Orin Nano). The server transcribes it, answers with a small LLM that can use tools (web search, weather, time, your own Lua scripts), and streams the spoken reply back. You can talk over a reply to interrupt it.
@@ -22,6 +26,10 @@ flowchart LR
 | VAD | [earshot](https://crates.io/crates/earshot) |
 | STT / TTS | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx): Parakeet TDT 0.6B, Piper + espeak-ng |
 | LLM | llama.cpp `llama-server`, Qwen3-4B-Instruct (any OpenAI-compatible endpoint works) |
+
+## Download
+
+Each `v*` tag publishes x86_64 and arm64 builds of `thakkali` and `thakkalid` on the releases page; see [Building](docs/building.md#releases). Unpack one and run `./thakkalid setup` or `./thakkali setup`.
 
 ## Quick start (CPU, everything in Docker)
 
@@ -77,7 +85,7 @@ crates/client   thakkali
 plugins/        server/ and client/ Lua plugins
 config/         client.toml, server.toml, catalog.toml (model registry: all download links)
 prompts/        system prompt, system.d/ additions, idle-thought prompt
-scripts/        dev (docker), llm, e2e.sh, licenses.sh
+scripts/        dev (docker), llm, e2e.sh, licenses.sh, package.sh (release archives)
 training/       wakeword/: train the "hey Thakkali" wake word (Makefile, Docker, CPU)
 docs/           architecture, protocol, plugins, building (incl. Jetson)
 ```

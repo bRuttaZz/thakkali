@@ -98,6 +98,24 @@ cmake -B build -DGGML_CUDA=ON && cmake --build build -j6 --target llama-server
 
 > The GPU steps above are written from the published artifacts but are **not yet tested on hardware**.
 
+## Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which does the following:
+
+1. builds and tests both binaries in the build image, on GitHub's x86_64 and arm64 runners;
+2. packages each with `scripts/package.sh`;
+3. publishes a GitHub release with `thakkali-<tag>-<arch>-linux.tar.gz` and its `.sha256`.
+
+A tag with a hyphen (`v0.2.0-rc1`) becomes a pre-release.
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Each archive holds `thakkali`, `thakkalid`, the licence and the third-party notices. They are CPU builds, needing glibc 2.35+ (Ubuntu 22.04, JetPack 6, or newer). `thakkali` also needs ALSA's `libasound.so.2`, which desktops with PulseAudio or PipeWire already have. The Jetson GPU server is still built on the device, as shown above. Unpack the archive, then run `./thakkalid setup` or `./thakkali setup`.
+
+The arm64 job uses the `ubuntu-24.04-arm` runner. GitHub offers it free for public repositories; if your plan has no arm64 runners, delete that matrix entry.
+
 ## Your own name
 
 1. Train an openWakeWord model for the name with [`training/wakeword`](../training/wakeword/README.md) (`make all install`; it is set up for "hey Thakkali"). Then choose "My own model" in `thakkali setup`, or set `wake.model` in `config/client.toml` and tune `wake.threshold` and `wake.patience` (consecutive 80 ms frames over the threshold needed to wake; default 1). `thakkali detect clip.wav` prints a recording's best score and its longest run of frames over the threshold.
