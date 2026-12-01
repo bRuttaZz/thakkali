@@ -18,11 +18,13 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      # archive.ubuntu.com is often unreachable from GitHub's Azure runners; use Azure's mirror
+      - run: docker build -t thakkali-build -f docker/build.Dockerfile --build-arg APT_MIRROR=azure.archive.ubuntu.com docker
       - run: scripts/dev cargo build --release --locked
       - run: scripts/dev cargo test --workspace --release --locked
       - run: scripts/package.sh "$GITHUB_REF_NAME"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.runner }}
           path: dist/
@@ -34,7 +36,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
