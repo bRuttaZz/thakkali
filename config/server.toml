@@ -3,6 +3,7 @@ name = "Thakkali"
 listen = "0.0.0.0:7700"
 token = ""
 prompt = "../prompts/system.md"
+prompt_dir = "../prompts/system.d"   # every *.md here is appended to the system prompt
 plugins = "../plugins/server"
 history = 6
 
@@ -14,6 +15,13 @@ url = "http://127.0.0.1:8080/v1/chat/completions"
 temperature = 0.6
 max_tokens = 400
 
+[thoughts]   # idle musings sent to connected clients; enabled = false to turn off
+enabled = true
+prompt = "../prompts/thought.md"
+every = [90, 300]   # seconds of quiet before a thought, picked at random in this range
+temperature = 1.0
+max_tokens = 40
+
 [stt]
 model_type = "nemo_transducer"
 encoder = "../models/stt/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/encoder.int8.onnx"
@@ -24,8 +32,9 @@ provider = "cpu"   # "cuda" on the Jetson
 threads = 4
 
 [tts]
-model = "../models/tts/vits-piper-en_US-kusal-medium/en_US-kusal-medium.onnx"
-tokens = "../models/tts/vits-piper-en_US-kusal-medium/tokens.txt"
+model = "../models/tts/vits-piper-en_US-ryan-high/en_US-ryan-high.onnx"
+tokens = "../models/tts/vits-piper-en_US-ryan-high/tokens.txt"
+
 voice = ""   # espeak-ng voice; empty = read from the model's .onnx.json
 provider = "cpu"
 threads = 2
@@ -34,3 +43,7 @@ speed = 1.0
 # Per-plugin settings, keyed by plugin file name: [plugin.<file stem>]
 [plugin.weather]
 default_location = ""
+
+[plugin.memory]   # long-term memory, shared by all clients
+file = "../memory.md"   # [memoryN: heading] blocks; editable by hand
+in_prompt = true        # add every memory to the system prompt

@@ -68,11 +68,13 @@ pub struct Session {
     events: Receiver<Msg>,
     printing: bool,
     reply: String,
+    /// Last state given to the `state` hook.
+    state: &'static str,
 }
 
 impl Session {
     pub fn connect(cfg: &Config, player: Arc<Player>, play_rate: u32) -> Result<Self> {
-        let plugins = Plugins::load(&cfg.plugins, &cfg.plugin)?;
+        let plugins = Plugins::load(&cfg.plugins, &cfg.plugin, &cfg.base)?;
         let Link { tx: out, rx } = proto::connect(&cfg.server)
             .map_err(|e| anyhow::anyhow!("connecting to {}: {e}", cfg.server))?;
         let conn = Arc::new(Conn(out));
@@ -114,7 +116,15 @@ impl Session {
             }
         });
         let hooks = Hooks::start(plugins, conn.clone());
-        Ok(Self { conn, hooks, name, turn: 0, turn_done: true, active, events, printing: false, reply: String::new() })
+        Ok(Self { conn, hooks, name, turn: 0, turn_done: true, active, events, printing: false, reply: String::new(), state: "" })
+    }
+
+    /// Emits `state` to the hooks when it changes.
+    pub fn set_state(&mut self, state: &'static str) {
+        if self.state != state {
+            self.state = state;
+            self.hooks.emit("state", json!({ "state": state }));
+        }
     }
 
     /// Starts a new turn: text, or voice when `text` is None (audio frames follow).
@@ -164,12 +174,13 @@ impl Session {
                 print!("{delta}");
                 let _ = std::io::stdout().flush();
                 self.reply.push_str(&delta);
+                self.hooks.emit("delta", json!({ "text": delta }));
             }
             Msg::Tool { turn, name } if current(turn) => {
                 eprintln!("  · {name}");
                 self.hooks.emit("tool", json!({ "name": name }));
             }
-            Msg::AudioStart { turn, .. } if current(turn) => self.hooks.emit("state", json!({ "state": "speaking" })),
+            Msg::AudioStart { turn, .. } if current(turn) => self.set_state("speaking"),
             Msg::TurnEnd { turn } if current(turn) => {
                 self.end_reply();
                 self.turn_done = true;
@@ -177,6 +188,10 @@ impl Session {
             Msg::ToolCall { id, name, args } => {
                 eprintln!("  · {name} (here)");
                 let _ = self.hooks.0.send(Job::Call { id, name, args });
+            }
+            Msg::Thought { text } => {
+                println!("{} thinks: {text}", self.name);
+                self.hooks.emit("thought", json!({ "text": text }));
             }
             Msg::Error { message, .. } => eprintln!("error: {message}"),
             _ => {}

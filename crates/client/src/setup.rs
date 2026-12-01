@@ -59,6 +59,7 @@ embedding = "../{emb}"
 model = "../models/wakeword/{wake_file}"
 threshold = 0.5   # tune with `thakkali detect <recording.wav>`
 patience = 1      # consecutive 80 ms frames over the threshold needed to wake
+near = 0.4        # a score this high while idle emits near_wake (avatar peeks); 0 = off
 
 [listen]
 vad_threshold = 0.5
@@ -78,6 +79,12 @@ duck = 0.3   # playback volume while you talk over a reply
 # Per-plugin settings: [plugin.<file stem>]
 [plugin.state]
 file = ""   # empty = $XDG_RUNTIME_DIR/thakkali.state
+
+[plugin.avatar]   # thakkali-avatar screen; failures are ignored
+enabled = false
+url = "http://127.0.0.1:5055"
+timeout = 0.5   # seconds per request
+retry = 30      # seconds to wait after the avatar could not be reached
 "#,
         mel = cat.wake.melspectrogram.dest("wakeword").display(),
         emb = cat.wake.embedding.dest("wakeword").display(),
@@ -89,6 +96,7 @@ file = ""   # empty = $XDG_RUNTIME_DIR/thakkali.state
     for (file, code) in [
         ("desktop.lua", include_str!("../../../plugins/client/desktop.lua")),
         ("state.lua", include_str!("../../../plugins/client/state.lua")),
+        ("avatar.lua", include_str!("../../../plugins/client/avatar.lua")),
     ] {
         ui.write(&dir, &format!("plugins/client/{file}"), code)?;
     }

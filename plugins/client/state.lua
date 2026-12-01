@@ -9,8 +9,8 @@ local function target(cfg)
 end
 
 return {
-  on_state = function(e)
-    path = path or target(config and config.state or {})
+  on_state = function(e, ctx)
+    path = path or target(ctx.config)
     local f = io.open(path, "w")
     if f then f:write(e.state, "\n"); f:close() end
   end,

@@ -13,6 +13,8 @@ pub struct Config {
     #[serde(default)]
     pub token: String,
     pub prompt: PathBuf,
+    /// Every `*.md` here is appended to the system prompt, in file name order.
+    pub prompt_dir: Option<PathBuf>,
     #[serde(default)]
     pub vars: BTreeMap<String, String>,
     #[serde(default = "defaults::history")]
@@ -23,6 +25,25 @@ pub struct Config {
     pub llm: Llm,
     pub stt: Stt,
     pub tts: Tts,
+    pub thoughts: Option<Thoughts>,
+    /// Directory of the config file.
+    #[serde(skip)]
+    pub base: PathBuf,
+}
+
+/// Idle thoughts: short musings generated while a client is connected and quiet.
+#[derive(Deserialize)]
+pub struct Thoughts {
+    #[serde(default = "defaults::yes")]
+    pub enabled: bool,
+    pub prompt: PathBuf,
+    /// Seconds of quiet before a thought, picked at random in this range.
+    #[serde(default = "defaults::every")]
+    pub every: [u64; 2],
+    #[serde(default = "defaults::thought_temperature")]
+    pub temperature: f32,
+    #[serde(default = "defaults::thought_tokens")]
+    pub max_tokens: u32,
 }
 
 #[derive(Deserialize, Clone)]
@@ -78,6 +99,10 @@ mod defaults {
     pub fn threads() -> i32 { 4 }
     pub fn speed() -> f32 { 1.0 }
     pub fn voice() -> String { String::new() }
+    pub fn yes() -> bool { true }
+    pub fn every() -> [u64; 2] { [90, 300] }
+    pub fn thought_temperature() -> f32 { 1.0 }
+    pub fn thought_tokens() -> u32 { 40 }
 }
 
 impl Config {
@@ -94,14 +119,43 @@ impl Config {
         ] {
             *p = base.join(&*p);
         }
+        if let Some(d) = &mut c.prompt_dir {
+            *d = base.join(&*d);
+        }
+        c.base = base.to_path_buf();
+        if let Some(secret) = proto::secret() {
+            c.token = secret;
+        }
+        c.thoughts = c.thoughts.filter(|t| t.enabled);
+        if let Some(t) = &mut c.thoughts {
+            t.prompt = base.join(&t.prompt);
+        }
         Ok(c)
     }
 
-    /// The system prompt with `{{name}}`, `{{date}}` and every `[vars]` key substituted.
+    /// `prompt`, then each file in `prompt_dir` (plugins add theirs in `session::system_prompt`).
     pub fn system_prompt(&self) -> Result<String> {
-        let mut s = std::fs::read_to_string(&self.prompt).with_context(|| format!("reading {}", self.prompt.display()))?;
+        let mut parts = vec![self.render(&self.prompt)?];
+        if let Some(dir) = self.prompt_dir.as_ref().filter(|d| d.is_dir()) {
+            let mut files: Vec<_> = std::fs::read_dir(dir)?
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "md"))
+                .collect();
+            files.sort();
+            for f in files {
+                parts.push(self.render(&f)?);
+            }
+        }
+        Ok(parts.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n"))
+    }
+
+    /// A prompt file with `{{name}}`, `{{date}}`, `{{time}}` and every `[vars]` key substituted.
+    pub fn render(&self, path: &Path) -> Result<String> {
+        let mut s = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let now = chrono::Local::now();
         s = s.replace("{{name}}", &self.name);
-        s = s.replace("{{date}}", &chrono::Local::now().format("%A, %-d %B %Y").to_string());
+        s = s.replace("{{date}}", &now.format("%A, %-d %B %Y").to_string());
+        s = s.replace("{{time}}", &now.format("%-I:%M %p").to_string());
         for (k, v) in &self.vars {
             s = s.replace(&format!("{{{{{k}}}}}"), v);
         }

@@ -23,6 +23,9 @@ pub fn install(lua: &Lua) -> Result<()> {
         lua.create_function(move |lua, (url, opts): (String, Option<Table>)| {
             let mut req = a.get(&url);
             if let Some(o) = &opts {
+                if let Some(t) = timeout(o)? {
+                    req = req.config().timeout_global(Some(t)).build();
+                }
                 for (k, v) in pairs(o, "headers")? {
                     req = req.header(k, v);
                 }
@@ -38,6 +41,9 @@ pub fn install(lua: &Lua) -> Result<()> {
         lua.create_function(move |lua, (url, body, opts): (String, String, Option<Table>)| {
             let mut req = agent.post(&url);
             if let Some(o) = &opts {
+                if let Some(t) = timeout(o)? {
+                    req = req.config().timeout_global(Some(t)).build();
+                }
                 for (k, v) in pairs(o, "headers")? {
                     req = req.header(k, v);
                 }
@@ -98,6 +104,11 @@ fn pairs(opts: &Table, key: &str) -> Result<Vec<(String, String)>> {
         Some(t) => t.pairs::<String, String>().collect(),
         None => Ok(Vec::new()),
     }
+}
+
+/// `timeout` in seconds, overriding the default 15 s.
+fn timeout(opts: &Table) -> Result<Option<Duration>> {
+    Ok(opts.get::<Option<f64>>("timeout")?.map(Duration::from_secs_f64))
 }
 
 fn response(lua: &Lua, res: std::result::Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Table> {

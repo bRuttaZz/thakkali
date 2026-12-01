@@ -85,6 +85,17 @@ stateDiagram-v2
   Replying --> Listening: wake word (cancel old turn)
 ```
 
+## Idle thoughts
+
+While a client is connected and quiet, the server now and then asks the LLM for a short thought (`prompts/thought.md`, sampled with `[thoughts]` settings) and sends it as `thought`. A quiet spell is a random length in `[thoughts] every`, with no frames from the client and no turn running. A turn that starts meanwhile cancels the generation. The client prints the thought and passes it to the `thought` hook; `avatar.lua` shows it on the avatar screen.
+
+```mermaid
+flowchart LR
+    S[thakkalid<br/>muse thread] -- "thought (WebSocket)" --> C[thakkali]
+    C -- console --> T[terminal]
+    C -- on_thought --> A[avatar.lua] -- HTTP --> AV[thakkali-avatar]
+```
+
 ## Threads
 
 | Process | Thread | Job |
@@ -95,6 +106,7 @@ stateDiagram-v2
 | client | net reader | server frames → playback queue / events |
 | client | plugins | Lua hooks and local tool calls, so slow scripts never stall audio |
 | server | per connection | read frames, manage turns |
+| server | per connection muse | idle thoughts, when `[thoughts]` is on |
 | server | per turn | STT → intents/LLM/tools |
 | server | per turn voice | TTS per sentence → audio frames |
 

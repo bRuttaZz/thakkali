@@ -17,6 +17,9 @@ pub struct Config {
     pub listen: Listen,
     #[serde(default)]
     pub audio: Audio,
+    /// Directory of the config file.
+    #[serde(skip)]
+    pub base: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +32,9 @@ pub struct Wake {
     /// Consecutive 80 ms scores at or above the threshold needed to wake.
     #[serde(default = "defaults::one")]
     pub patience: u32,
+    /// A score at or above this, while idle, emits `near_wake` (0 = off).
+    #[serde(default)]
+    pub near: f32,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +83,10 @@ impl Config {
         let base = path.parent().unwrap_or(Path::new("."));
         for p in [&mut c.plugins, &mut c.wake.melspectrogram, &mut c.wake.embedding, &mut c.wake.model] {
             *p = base.join(&*p);
+        }
+        c.base = base.to_path_buf();
+        if let Some(secret) = proto::secret() {
+            c.token = secret;
         }
         Ok(c)
     }

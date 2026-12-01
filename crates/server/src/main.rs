@@ -50,6 +50,8 @@ enum Cmd {
     },
     /// Transcribe a mono WAV file
     Transcribe { wav: PathBuf },
+    /// Print the system prompt as the LLM sees it (prompt, prompt_dir, plugin prompts)
+    Prompt,
     /// Run a plugin tool directly, or match an utterance against intents with --text
     Tool {
         name: Option<String>,
@@ -90,8 +92,13 @@ fn main() -> Result<()> {
             eprintln!("transcribed in {:.2?}", t.elapsed());
             Ok(())
         }
+        Cmd::Prompt => {
+            let plugins = script::Plugins::load(&cfg.plugins, &cfg.plugin, &cfg.base)?;
+            println!("{}", session::system_prompt(&cfg, &plugins)?);
+            Ok(())
+        }
         Cmd::Tool { name, args, text } => {
-            let plugins = script::Plugins::load(&cfg.plugins, &cfg.plugin)?;
+            let plugins = script::Plugins::load(&cfg.plugins, &cfg.plugin, &cfg.base)?;
             let name = match (name, &text) {
                 (Some(n), _) => n,
                 (None, Some(t)) => plugins.intent(t).ok_or_else(|| anyhow::anyhow!("no intent matches"))?,
@@ -109,11 +116,15 @@ fn main() -> Result<()> {
 
 fn serve(cfg: Config) -> Result<()> {
     let t = Instant::now();
-    let plugins = script::Plugins::load(&cfg.plugins, &cfg.plugin)?;
+    let plugins = script::Plugins::load(&cfg.plugins, &cfg.plugin, &cfg.base)?;
+    let muse = cfg.thoughts.as_ref().map(|t| {
+        llm::Llm::new(config::Llm { temperature: t.temperature, max_tokens: t.max_tokens, ..cfg.llm.clone() })
+    });
     let eng = Arc::new(session::Engines {
         stt: speech::Stt::new(&cfg.stt)?,
         tts: speech::Tts::new(&cfg.tts)?,
         llm: llm::Llm::new(cfg.llm.clone()),
+        muse,
         plugins,
         cfg,
     });
@@ -126,6 +137,9 @@ fn serve(cfg: Config) -> Result<()> {
         std::process::exit(0);
     })?;
     eprintln!("listening on {}", eng.cfg.listen);
+    if eng.cfg.token.is_empty() {
+        eprintln!("warning: no token set ({} or `token`); any client that can reach this port may connect", proto::SECRET_ENV);
+    }
     for (id, stream) in listener.incoming().enumerate() {
         let (stream, eng) = (stream?, eng.clone());
         std::thread::spawn(move || {

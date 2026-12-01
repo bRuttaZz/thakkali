@@ -36,6 +36,12 @@ model_type = "transducer"
 
 # Piper voices (sherpa-onnx packaging). Model files are MIT; the licence shown is the training dataset's.
 [[voice]]
+label = "US English, male (ryan, high)"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-high.tar.bz2"
+size_mb = 116
+license = "model MIT, dataset CC BY-NC-SA 4.0"
+
+[[voice]]
 label = "US English, male (kusal, medium)"
 url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kusal-medium.tar.bz2"
 size_mb = 67
@@ -70,12 +76,6 @@ label = "US English, female (ljspeech, high)"
 url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ljspeech-high.tar.bz2"
 size_mb = 116
 license = "model MIT, dataset public domain"
-
-[[voice]]
-label = "US English, male (ryan, high)"
-url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-high.tar.bz2"
-size_mb = 116
-license = "model MIT, dataset CC BY-NC-SA 4.0"
 
 [[voice]]
 label = "US English, female (lessac, medium)"

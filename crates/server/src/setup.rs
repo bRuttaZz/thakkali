@@ -67,6 +67,7 @@ name = "{name}"
 listen = "0.0.0.0:{port}"
 token = "{token}"
 prompt = "../prompts/system.md"
+prompt_dir = "../prompts/system.d"   # every *.md here is appended to the system prompt
 plugins = "../plugins/server"
 history = 6
 
@@ -78,6 +79,13 @@ url = "http://127.0.0.1:8080/v1/chat/completions"
 temperature = 0.6
 max_tokens = 400
 {extra}
+[thoughts]   # idle musings sent to connected clients; enabled = false to turn off
+enabled = true
+prompt = "../prompts/thought.md"
+every = [90, 300]   # seconds of quiet before a thought, picked at random in this range
+temperature = 1.0
+max_tokens = 40
+
 [stt]
 model_type = "{model_type}"
 encoder = "{enc}"
@@ -99,6 +107,10 @@ speed = 1.0
 # Per-plugin settings: [plugin.<file stem>]
 [plugin.weather]
 default_location = ""
+
+[plugin.memory]   # long-term memory, shared by all clients
+file = "../memory.md"   # [memoryN: heading] blocks; editable by hand
+in_prompt = true        # add every memory to the system prompt
 "#,
         port = proto::DEFAULT_PORT,
         model_type = stt.model_type,
@@ -114,10 +126,13 @@ default_location = ""
     ui.write(&dir, "config/server.toml", &config)?;
     ui.write(&dir, setup::catalog::FILE, &catalog_text)?;
     ui.write(&dir, "prompts/system.md", include_str!("../../../prompts/system.md"))?;
+    ui.write(&dir, "prompts/thought.md", include_str!("../../../prompts/thought.md"))?;
+    ui.write(&dir, "prompts/system.d/example.md.off", include_str!("../../../prompts/system.d/example.md.off"))?;
     for (file, code) in [
         ("time.lua", include_str!("../../../plugins/server/time.lua")),
         ("weather.lua", include_str!("../../../plugins/server/weather.lua")),
         ("web.lua", include_str!("../../../plugins/server/web.lua")),
+        ("memory.lua", include_str!("../../../plugins/server/memory.lua")),
     ] {
         ui.write(&dir, &format!("plugins/server/{file}"), code)?;
     }

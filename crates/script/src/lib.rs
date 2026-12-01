@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Lua plugin host shared by client and server.
 //!
-//! A plugin is a `*.lua` file returning a table with an optional `tools` list
-//! and optional `on_<event>` hook functions. See docs/plugins.md.
+//! A plugin is a `*.lua` file returning a table with an optional `tools` list,
+//! optional `on_<event>` hook functions and an optional `prompt` function. See docs/plugins.md.
+//! `[plugin.<stem>] enabled = false` in the config skips a plugin.
 
 mod api;
 
@@ -22,19 +23,24 @@ struct Tool {
 pub struct Plugins {
     lua: Lua,
     tools: Vec<Tool>,
-    hooks: Vec<Table>,
+    /// Each plugin's table and the `ctx` its hooks receive.
+    hooks: Vec<(Table, Table)>,
+    /// Directory that relative paths in plugin settings resolve against.
+    base: String,
 }
 
 impl Plugins {
     pub fn empty() -> Self {
         let lua = Lua::new();
         api::install(&lua).expect("lua api");
-        Self { lua, tools: Vec::new(), hooks: Vec::new() }
+        Self { lua, tools: Vec::new(), hooks: Vec::new(), base: ".".into() }
     }
 
-    /// Loads every `*.lua` in `dir`. `config` holds per-plugin tables keyed by file stem.
-    pub fn load(dir: &Path, config: &Value) -> Result<Self> {
+    /// Loads every `*.lua` in `dir`. `config` holds per-plugin tables keyed by file stem;
+    /// `base` (the config file's directory) is given to plugins as `ctx.base`.
+    pub fn load(dir: &Path, config: &Value, base: &Path) -> Result<Self> {
         let mut plugins = Self::empty();
+        plugins.base = base.to_string_lossy().into();
         if !dir.is_dir() {
             return Ok(plugins);
         }
@@ -46,6 +52,9 @@ impl Plugins {
         for path in files {
             let stem = path.file_stem().unwrap().to_string_lossy().to_string();
             let cfg = config.get(&stem).cloned().unwrap_or(json!({}));
+            if cfg.get("enabled") == Some(&Value::Bool(false)) {
+                continue;
+            }
             plugins.add(&path, cfg).with_context(|| format!("plugin {}", path.display()))?;
         }
         Ok(plugins)
@@ -78,7 +87,8 @@ impl Plugins {
                 });
             }
         }
-        self.hooks.push(plugin);
+        let ctx = self.ctx(&config)?;
+        self.hooks.push((plugin, ctx));
         Ok(())
     }
 
@@ -93,12 +103,32 @@ impl Plugins {
     /// Runs a tool. A string result is context for the LLM; a table with `speak` is said verbatim.
     pub fn call(&self, name: &str, args: &Value, text: Option<&str>) -> Result<Value> {
         let tool = self.tools.iter().find(|t| t.spec.name == name).ok_or_else(|| anyhow!("no tool {name}"))?;
-        let ctx = self.lua.create_table()?;
-        ctx.set("config", self.lua.to_value(&tool.config)?)?;
+        let ctx = self.ctx(&tool.config)?;
         ctx.set("text", text)?;
         let args = if args.is_object() { args.clone() } else { json!({}) };
         let out: mlua::Value = tool.run.call((self.lua.to_value(&args)?, ctx))?;
         Ok(self.lua.from_value(out)?)
+    }
+
+    fn ctx(&self, config: &Value) -> mlua::Result<Table> {
+        let ctx = self.lua.create_table()?;
+        ctx.set("config", self.lua.to_value(config)?)?;
+        ctx.set("base", self.base.as_str())?;
+        Ok(ctx)
+    }
+
+    /// What plugins add to the system prompt: each `prompt(ctx)` that returns text.
+    pub fn prompts(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (plugin, ctx) in &self.hooks {
+            let Ok(Some(f)) = plugin.get::<Option<Function>>("prompt") else { continue };
+            match f.call::<Option<String>>(ctx) {
+                Ok(Some(s)) if !s.trim().is_empty() => out.push(s),
+                Ok(_) => {}
+                Err(e) => eprintln!("plugin prompt: {e}"),
+            }
+        }
+        out
     }
 
     /// First tool whose intent pattern (a Lua pattern) matches the lowercased text.
@@ -113,12 +143,12 @@ impl Plugins {
         })
     }
 
-    /// Calls `on_<event>(payload)` on every plugin that defines it. Errors are logged, not raised.
+    /// Calls `on_<event>(payload, ctx)` on every plugin that defines it. Errors are logged, not raised.
     pub fn emit(&self, event: &str, payload: &Value) {
         let key = format!("on_{event}");
-        for hook in &self.hooks {
+        for (hook, ctx) in &self.hooks {
             let Ok(Some(f)) = hook.get::<Option<Function>>(key.as_str()) else { continue };
-            let res = self.lua.to_value(payload).and_then(|v| f.call::<()>(v));
+            let res = self.lua.to_value(payload).and_then(|v| f.call::<()>((v, ctx)));
             if let Err(e) = res {
                 eprintln!("plugin {key}: {e}");
             }
@@ -139,7 +169,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("plugins-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("t.lua"), code).unwrap();
-        let p = Plugins::load(&dir, &json!({ "t": { "greeting": "hello" } })).unwrap();
+        std::fs::write(dir.join("off.lua"), "return { tools = {{ name = 'off', description = '', run = print }} }").unwrap();
+        let p = Plugins::load(&dir, &json!({ "t": { "greeting": "hello" }, "off": { "enabled": false } }), Path::new("/cfg")).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         p
     }
@@ -156,7 +187,8 @@ mod tests {
                 intents = { "^say hi" },
                 run = function(args, ctx) return { speak = ctx.config.greeting .. " " .. (args.who or ctx.text) } end,
               }},
-              on_ping = function(p) seen = p.n end,
+              on_ping = function(p, ctx) seen = p.n .. ctx.config.greeting end,
+              prompt = function(ctx) return "base " .. ctx.base end,
             }"#,
         );
         assert_eq!(p.specs()[0].parameters["properties"]["who"]["type"], "string");
@@ -165,7 +197,9 @@ mod tests {
         let out = p.call("greet", &json!({ "who": "you" }), None).unwrap();
         assert_eq!(speak_of(&out), Some("hello you"));
         p.emit("ping", &json!({ "n": 3 }));
-        assert_eq!(p.lua.globals().get::<i64>("seen").unwrap(), 3);
+        assert_eq!(p.lua.globals().get::<String>("seen").unwrap(), "3hello");
+        assert!(!p.has("off"), "disabled plugin is skipped");
+        assert_eq!(p.prompts(), ["base /cfg"]);
     }
 
     #[test]
@@ -183,5 +217,7 @@ mod tests {
             .eval()
             .unwrap();
         assert_eq!(v, "2link/uhi there");
+        let refused: bool = p.lua.load("return pcall(http.post, 'http://127.0.0.1:1', '', { timeout = 0.5 })").eval().unwrap();
+        assert!(!refused);
     }
 }

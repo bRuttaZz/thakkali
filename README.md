@@ -51,9 +51,20 @@ thakkalid [serve]                                                 run the server
 thakkalid say <text>... [-o out.wav] [--gap S]                    TTS to a file
 thakkalid transcribe <wav>                                        STT a file
 thakkalid tool [name] [json-args] [--text utterance]              run or list plugin tools
+thakkalid prompt                                                  print the system prompt the LLM gets
 ```
 
 Both take `-c <config.toml>`. The defaults are `config/client.toml` and `config/server.toml`.
+Set `THAKKALI_SECRET` in the environment of the server, the clients and the avatar to require a shared token (see [Protocol](docs/protocol.md#compatibility-and-security)).
+
+## Customising
+
+- `prompts/system.md`: the base system prompt. `{{name}}`, `{{user}}`, `{{date}}`, `{{time}}` and any `[vars]` key are filled in.
+- `prompts/system.d/*.md`: extra instructions appended in file name order (`prompt_dir` in `server.toml`). Rename `example.md.off` to try one.
+- `prompts/thought.md`: the idle-thought prompt.
+- `memory.md`: long-term memory, written by the `memory` plugin when you say "remember …". Its format is `[memoryN: heading]` followed by the text, and you can edit it by hand.
+
+`thakkalid prompt` prints the result.
 
 ## Layout
 
@@ -65,7 +76,7 @@ crates/server   thakkalid
 crates/client   thakkali
 plugins/        server/ and client/ Lua plugins
 config/         client.toml, server.toml, catalog.toml (model registry: all download links)
-prompts/        system prompt template
+prompts/        system prompt, system.d/ additions, idle-thought prompt
 scripts/        dev (docker), llm, e2e.sh, licenses.sh
 training/       wakeword/: train the "hey Thakkali" wake word (Makefile, Docker, CPU)
 docs/           architecture, protocol, plugins, building (incl. Jetson)

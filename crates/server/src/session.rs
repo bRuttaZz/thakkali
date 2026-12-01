@@ -4,29 +4,33 @@
 use crate::config::Config;
 use crate::llm::Llm;
 use crate::speech::{Stt, Tts};
-use crate::text::{Sentences, speakable};
+use crate::text::{Sentences, one_line, speakable};
 use anyhow::{Result, bail};
 use proto::{Frame, Link, Msg, ToolSpec, from_pcm, to_pcm};
 use script::{Plugins, speak_of};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
 use std::net::TcpStream;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_TOOL_ROUNDS: usize = 4;
 const MAX_UTTERANCE: usize = proto::MIC_RATE as usize * 30;
 const REMOTE_TOOL_TIMEOUT: Duration = Duration::from_secs(20);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+const KEEP_THOUGHTS: usize = 5;
 
 pub struct Engines {
     pub cfg: Config,
     pub stt: Stt,
     pub tts: Tts,
     pub llm: Llm,
+    /// The LLM with `[thoughts]` sampling, when idle thoughts are on.
+    pub muse: Option<Llm>,
     pub plugins: Plugins,
 }
 
@@ -48,6 +52,11 @@ struct Session {
     history: Mutex<Vec<Value>>,
     pending: Mutex<HashMap<String, Sender<Value>>>,
     calls: AtomicU64,
+    last_active: Mutex<Instant>,
+    running: AtomicUsize,
+    /// Set when a turn starts, to abandon a thought being generated.
+    hush: AtomicBool,
+    thoughts: Mutex<Vec<String>>,
 }
 
 struct Turn {
@@ -68,7 +77,7 @@ pub fn handle(stream: TcpStream, eng: Arc<Engines>, id: u64) -> Result<()> {
         bail!("expected hello");
     };
     let out = Out(tx);
-    if version != proto::VERSION || (!eng.cfg.token.is_empty() && token != eng.cfg.token) {
+    if version != proto::VERSION || (!eng.cfg.token.is_empty() && !proto::token_matches(&token, &eng.cfg.token)) {
         out.msg(&Msg::Error { turn: None, message: "unsupported version or bad token".into() })?;
         bail!("rejected {client}");
     }
@@ -82,9 +91,19 @@ pub fn handle(stream: TcpStream, eng: Arc<Engines>, id: u64) -> Result<()> {
         history: Mutex::new(Vec::new()),
         pending: Mutex::new(HashMap::new()),
         calls: AtomicU64::new(0),
+        last_active: Mutex::new(Instant::now()),
+        running: AtomicUsize::new(0),
+        hush: AtomicBool::new(false),
+        thoughts: Mutex::new(Vec::new()),
     });
+    let (_stop_muse, stop) = mpsc::channel::<()>();
+    if s.eng.muse.is_some() {
+        let s = s.clone();
+        thread::spawn(move || muse(&s, &stop));
+    }
     let mut current: Option<Turn> = None;
     for frame in rx {
+        *s.last_active.lock().unwrap() = Instant::now();
         match frame {
             Frame::Audio(pcm) => {
                 if let Some(buf) = current.as_mut().and_then(|t| t.audio.as_mut())
@@ -94,6 +113,7 @@ pub fn handle(stream: TcpStream, eng: Arc<Engines>, id: u64) -> Result<()> {
                 }
             }
             Frame::Msg(Msg::TurnStart { turn, text, speak }) => {
+                s.hush.store(true, Ordering::Relaxed);
                 if let Some(t) = current.take() {
                     t.cancel.store(true, Ordering::Relaxed);
                 }
@@ -132,12 +152,15 @@ pub fn handle(stream: TcpStream, eng: Arc<Engines>, id: u64) -> Result<()> {
 
 fn start(s: &Arc<Session>, t: &Turn, input: Input) {
     let (s, id, speak, cancel) = (s.clone(), t.id, t.speak, t.cancel.clone());
+    s.running.fetch_add(1, Ordering::Relaxed);
     thread::spawn(move || {
         if let Err(e) = run_turn(&s, id, input, speak, &cancel) {
             eprintln!("turn {id}: {e:#}");
             let _ = s.out.msg(&Msg::Error { turn: Some(id), message: format!("{e:#}") });
         }
         let _ = s.out.msg(&Msg::TurnEnd { turn: id });
+        *s.last_active.lock().unwrap() = Instant::now();
+        s.running.fetch_sub(1, Ordering::Relaxed);
     });
 }
 
@@ -185,7 +208,7 @@ fn respond(s: &Session, turn: u32, text: &str, voice: &Voice, cancel: &AtomicBoo
         }
     }
 
-    let mut messages = vec![json!({ "role": "system", "content": s.eng.cfg.system_prompt()? })];
+    let mut messages = vec![json!({ "role": "system", "content": system_prompt(&s.eng.cfg, &s.eng.plugins)? })];
     messages.extend(s.history.lock().unwrap().iter().cloned());
     messages.push(json!({ "role": "user", "content": text }));
     let mut tools = s.eng.plugins.specs();
@@ -225,7 +248,78 @@ fn respond(s: &Session, turn: u32, text: &str, voice: &Voice, cancel: &AtomicBoo
     Ok(reply)
 }
 
+/// The system prompt as the LLM gets it: `prompt`, `prompt_dir` files, then what plugins add.
+pub fn system_prompt(cfg: &Config, plugins: &Plugins) -> Result<String> {
+    let mut parts = vec![cfg.system_prompt()?];
+    parts.extend(plugins.prompts().iter().map(|p| p.trim().to_string()));
+    Ok(parts.join("\n\n"))
+}
+
+/// Sends a thought now and then while the session is quiet, until `stop` disconnects.
+fn muse(s: &Session, stop: &Receiver<()>) {
+    let (Some(llm), Some(cfg)) = (&s.eng.muse, &s.eng.cfg.thoughts) else { return };
+    let [lo, hi] = cfg.every;
+    loop {
+        let wait = Duration::from_secs(lo + RandomState::new().hash_one(Instant::now()) % (hi.saturating_sub(lo) + 1));
+        if stop.recv_timeout(wait) != Err(RecvTimeoutError::Timeout) {
+            return;
+        }
+        if s.quiet() < wait {
+            continue;
+        }
+        match s.think(llm) {
+            Ok(Some(text)) if s.quiet() >= wait => {
+                if s.out.msg(&Msg::Thought { text }).is_err() {
+                    return;
+                }
+            }
+            Ok(_) => {}
+            Err(e) => eprintln!("thought: {e:#}"),
+        }
+    }
+}
+
 impl Session {
+    /// How long nothing has happened: no frames from the client and no turn running.
+    fn quiet(&self) -> Duration {
+        if self.running.load(Ordering::Relaxed) > 0 {
+            return Duration::ZERO;
+        }
+        self.last_active.lock().unwrap().elapsed()
+    }
+
+    fn think(&self, llm: &Llm) -> Result<Option<String>> {
+        let Some(cfg) = &self.eng.cfg.thoughts else { return Ok(None) };
+        let mut context = Vec::new();
+        let history: Vec<String> = self.history.lock().unwrap().iter().rev().take(4).rev()
+            .map(|m| format!("{}: {}", if m["role"] == "user" { "them" } else { "you" }, m["content"].as_str().unwrap_or("")))
+            .collect();
+        if !history.is_empty() {
+            context.push(format!("Recent conversation:\n{}", history.join("\n")));
+        }
+        let past = self.thoughts.lock().unwrap().join("\n");
+        if !past.is_empty() {
+            context.push(format!("Your earlier thoughts:\n{past}"));
+        }
+        context.push("Your next thought:".into());
+        let messages = [
+            json!({ "role": "system", "content": self.eng.cfg.render(&cfg.prompt)? }),
+            json!({ "role": "user", "content": context.join("\n\n") }),
+        ];
+        self.hush.store(false, Ordering::Relaxed);
+        let c = llm.chat(&messages, &[], &self.hush, |_| {})?;
+        if self.hush.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let Some(text) = one_line(&c.text) else { return Ok(None) };
+        let mut past = self.thoughts.lock().unwrap();
+        past.push(text.clone());
+        if past.len() > KEEP_THOUGHTS {
+            past.remove(0);
+        }
+        Ok(Some(text))
+    }
+
     fn call_tool(&self, name: &str, args: &Value) -> Result<Value> {
         if self.eng.plugins.has(name) {
             return self.eng.plugins.call(name, args, None);

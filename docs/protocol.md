@@ -36,6 +36,7 @@ Every JSON message has a `"type"` field.
 | `tool_call` | S→C | `id`, `name`, `args` | run a client tool |
 | `tool_result` | C→S | `id`, `result` | its result (same conventions as Lua tools) |
 | `error` | S→C | `turn?`, `message` | something failed; a `turn_end` still follows |
+| `thought` | S→C | `text` | an idle thought, sent between turns (see `[thoughts]` in `server.toml`) |
 
 `turn` ids are chosen by the client and increase over time. Messages for any turn other than the current one are ignored.
 
@@ -68,6 +69,6 @@ Example handshake:
 ## Compatibility and security
 
 - **Versioning.** Bump `proto::VERSION` on any breaking change. The server rejects other versions.
-- **Auth.** The `token` in `hello` must match the server's `token` when one is set.
+- **Auth.** The `token` in `hello` must match the server's `token` when one is set. `THAKKALI_SECRET` in the environment overrides `token` on both sides, so the secret can stay out of config files. The server warns at start when no token is set. The client's `avatar.lua` sends the same secret to thakkali-avatar as `Authorization: Bearer …`. The token travels in clear text, so it keeps out other devices on a trusted LAN but is no protection on an untrusted network.
 - **No encryption.** The connection is plain `ws://`, meant for a trusted LAN. For other networks, use WireGuard, or a TLS-terminating reverse proxy in front of the server (`wss://`).
 - **Codec.** Audio is raw PCM: 256 kbit/s up and about 350 kbit/s down, which is fine on a LAN. A compressed codec (e.g. Opus) could be added later, negotiated in `hello`.

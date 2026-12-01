@@ -7,6 +7,6 @@ IMAGE=${DEV_IMAGE:-thakkali-build}
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" -f docker/build.Dockerfile docker
 [ -t 0 ] && TTY=-it || TTY=-i
 exec docker run --rm --init $TTY --network host -e TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value 2>/dev/null)}" \
-  -u "$(id -u):$(id -g)" \
+  -u "$(id -u):$(id -g)" -e THAKKALI_SECRET \
   -e HOME=/work/.cache/home -e CARGO_HOME=/work/.cache/cargo \
   -v "$PWD:/work" -w /work $DEV_DOCKER_ARGS "$IMAGE" "$@"

@@ -12,6 +12,17 @@ pub const VERSION: u32 = 1;
 pub const MIC_RATE: u32 = 16_000;
 pub const DEFAULT_PORT: u16 = 7700;
 pub const MAX_MESSAGE: usize = 1 << 20;
+/// Environment variable holding the shared token; it overrides `token` in the configs.
+pub const SECRET_ENV: &str = "THAKKALI_SECRET";
+
+pub fn secret() -> Option<String> {
+    std::env::var(SECRET_ENV).ok().filter(|s| !s.is_empty())
+}
+
+/// Token comparison that takes the same time wherever the first difference is.
+pub fn token_matches(given: &str, expected: &str) -> bool {
+    given.len() == expected.len() && given.bytes().zip(expected.bytes()).fold(0, |acc, (a, b)| acc | (a ^ b)) == 0
+}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ToolSpec {
@@ -36,6 +47,7 @@ pub enum Msg {
     ToolCall { id: String, name: String, args: Value },
     ToolResult { id: String, result: Value },
     Error { turn: Option<u32>, message: String },
+    Thought { text: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +69,13 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
     use std::time::Duration;
+
+    #[test]
+    fn tokens() {
+        assert!(token_matches("s3cret", "s3cret"));
+        assert!(!token_matches("s3cres", "s3cret"));
+        assert!(!token_matches("s3c", "s3cret"));
+    }
 
     #[test]
     fn json_shape() {

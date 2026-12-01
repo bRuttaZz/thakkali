@@ -6,3 +6,6 @@
 
 /models/wakeword/*
 !/models/wakeword/hey_thakkali.onnx
+
+# personal data written by plugins
+/memory.md

@@ -18,6 +18,7 @@ const VAD_MS: u32 = 16;
 const UPLINK: usize = FRAME * 4;
 const REFRACTORY_FRAMES: u32 = 150;
 const DUCK_HOLD: Duration = Duration::from_millis(1000);
+const NEAR_HOLD: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 struct Utterance {
@@ -74,16 +75,17 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
     let mut above = 0u32;
     let mut idle_since = Instant::now();
     let mut last_voice = Instant::now() - DUCK_HOLD;
+    let mut last_near = Instant::now() - NEAR_HOLD;
     let (mut frames, mut was_playing) = (0u64, false);
     eprintln!("connected to {}; say the wake word", s.name);
-    s.hooks.emit("state", json!({ "state": "idle" }));
+    s.set_state("idle");
 
     loop {
         s.poll(Duration::ZERO)?;
         if matches!(state, State::Replying) && s.turn_done && io.player.is_empty() {
             state = State::Idle;
             idle_since = Instant::now();
-            s.hooks.emit("state", json!({ "state": "idle" }));
+            s.set_state("idle");
         }
         if io.ended.load(Ordering::Relaxed) && matches!(state, State::Idle) && idle_since.elapsed() > Duration::from_secs(2) {
             break;
@@ -103,8 +105,14 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
             frames += 1;
             let t = frames as f32 / 100.0;
             let playing = !io.player.is_empty();
-            if verbose && playing != was_playing {
-                eprintln!("  [{t:6.2}s] playback {}", if playing { "started" } else { "stopped" });
+            if playing != was_playing {
+                if verbose {
+                    eprintln!("  [{t:6.2}s] playback {}", if playing { "started" } else { "stopped" });
+                }
+                // a pause mid-reply (e.g. a tool call) shows as thinking
+                if matches!(state, State::Replying) && !s.turn_done {
+                    s.set_state(if playing { "speaking" } else { "thinking" });
+                }
             }
             was_playing = playing;
             refractory = u32::saturating_sub(refractory, 1);
@@ -126,6 +134,12 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
             }
             if let Some(sc) = score {
                 above = if sc >= cfg.wake.threshold { above + 1 } else { 0 };
+                let near = cfg.wake.near > 0.0 && sc >= cfg.wake.near;
+                let settled = idle_since.elapsed() >= NEAR_HOLD && last_near.elapsed() >= NEAR_HOLD;
+                if near && settled && matches!(state, State::Idle) {
+                    last_near = Instant::now();
+                    s.hooks.emit("near_wake", json!({ "score": sc }));
+                }
             }
             if score.is_some() && above >= cfg.wake.patience && refractory == 0 && !matches!(state, State::Listening(_)) {
                 refractory = REFRACTORY_FRAMES;
@@ -137,7 +151,7 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
                 eprintln!("● listening");
                 s.begin(None, true)?;
                 s.hooks.emit("wake", json!({}));
-                s.hooks.emit("state", json!({ "state": "listening" }));
+                s.set_state("listening");
                 state = State::Listening(Utterance::default());
                 vad.reset();
                 continue;
@@ -155,14 +169,14 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
                     s.conn.audio(&uplink)?;
                     uplink.clear();
                     s.conn.send(&Msg::AudioEnd { turn: s.turn })?;
-                    s.hooks.emit("state", json!({ "state": "thinking" }));
+                    s.set_state("thinking");
                     state = State::Replying;
                 }
                 Verdict::Abandon => {
                     uplink.clear();
                     s.cancel()?;
                     eprintln!("(no speech, back to sleep)");
-                    s.hooks.emit("state", json!({ "state": "idle" }));
+                    s.set_state("idle");
                     state = State::Idle;
                     idle_since = Instant::now();
                 }

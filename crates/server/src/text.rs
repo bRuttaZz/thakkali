@@ -48,6 +48,15 @@ pub fn speakable(s: &str) -> String {
         .to_string()
 }
 
+/// First non-empty line, without emojis or surrounding quotes, e.g. for an idle thought.
+pub fn one_line(s: &str) -> Option<String> {
+    let emoji = |c: char| c >= '\u{1F000}' || ('\u{2600}'..='\u{27BF}').contains(&c) || matches!(c, '\u{200D}' | '\u{FE00}'..='\u{FE0F}');
+    let line = s.lines().map(|l| l.chars().filter(|&c| !emoji(c)).collect::<String>()).find(|l| !l.trim().is_empty())?;
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = line.trim_matches(|c| matches!(c, '"' | '“' | '”' | '*' | ' '));
+    (!line.is_empty()).then(|| line.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,5 +75,11 @@ mod tests {
     #[test]
     fn strips_markdown() {
         assert_eq!(speakable("## Title\n- **bold** `code`"), "Title bold code");
+    }
+
+    #[test]
+    fn one_line_thought() {
+        assert_eq!(one_line("\n\"Tunnels under Paris? 🕵️\u{200D}♂️\"\nmore").as_deref(), Some("Tunnels under Paris?"));
+        assert_eq!(one_line(" 🌧️ \n"), None);
     }
 }

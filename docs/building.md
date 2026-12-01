@@ -40,7 +40,7 @@ Run either binary with `-c <dir>/config/<name>.toml`, or from inside `<dir>` wit
 | role | choices in setup | default |
 |---|---|---|
 | STT | Parakeet TDT 0.6B v2 (English) or v3 (25 European languages); Zipformer small (light) | Parakeet v2 |
-| voice | 12 English Piper voices (US and British, female and male) | `en_US-hfc_female-medium` |
+| voice | 12 English Piper voices (US and British, female and male) | `en_US-ryan-high` (non-commercial dataset) |
 | LLM | Qwen3-4B-Instruct-2507 Q4_K_M or Q8_0; Qwen3-1.7B; Qwen3-8B; or bring your own endpoint | Qwen3-4B Q4_K_M |
 | wake word | hey_jarvis, alexa, hey_mycroft, hey_rhasspy, or your own `.onnx` | hey_jarvis |
 
@@ -94,7 +94,7 @@ cmake -B build -DGGML_CUDA=ON && cmake --build build -j6 --target llama-server
 
 **3. Free memory for the models.** Run headless with `sudo systemctl set-default multi-user.target`. This frees about 1 GB of the shared 8 GB.
 
-**4. Point the client at the Jetson.** Set `server = "ws://<jetson-ip>:7700"` in `config/client.toml`, or answer the server-address question in `thakkali setup`. For anything beyond a trusted LAN, also set a `token` on both sides.
+**4. Point the client at the Jetson.** Set `server = "ws://<jetson-ip>:7700"` in `config/client.toml`, or answer the server-address question in `thakkali setup`. Set the same `THAKKALI_SECRET` environment variable for the server, each client and the avatar, or `token` in both configs. `scripts/dev` passes `THAKKALI_SECRET` into the container.
 
 > The GPU steps above are written from the published artifacts but are **not yet tested on hardware**.
 
