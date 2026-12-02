@@ -82,8 +82,13 @@ stateDiagram-v2
   Listening --> Replying: VAD end of speech
   Listening --> Idle: no speech (start_timeout_ms)
   Replying --> Idle: turn_end and playback drained
+  Replying --> Listening: the same, with follow_up (no wake word)
   Replying --> Listening: wake word (cancel old turn)
 ```
+
+## Follow-ups
+
+When a reply ends with a question, the server sets `follow_up` in `turn_end`. Once the reply has played out, plus 300 ms for the sound card's last buffer, the client starts listening again without the wake word. It waits `follow_up_ms` for an answer to start and ends it after `follow_up_silence_ms` of silence, both a little longer than after the wake word. Saying the wake word meanwhile starts an ordinary turn; no answer means back to idle. The `follow_up` hook fires before the `listening` state, so `avatar.lua` shows it listening rather than interrupted. `prompts/system.md` tells the LLM to end with a question only when it needs an answer.
 
 ## Idle thoughts
 

@@ -57,6 +57,11 @@ pub fn one_line(s: &str) -> Option<String> {
     (!line.is_empty()).then(|| line.to_string())
 }
 
+/// Whether `reply` ends with a question, ignoring closing quotes, markdown and emojis.
+pub fn asks(reply: &str) -> bool {
+    reply.trim_end_matches(|c: char| !c.is_alphanumeric() && !matches!(c, '.' | '!' | '?')).ends_with('?')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,6 +80,15 @@ mod tests {
     #[test]
     fn strips_markdown() {
         assert_eq!(speakable("## Title\n- **bold** `code`"), "Title bold code");
+    }
+
+    #[test]
+    fn detects_questions() {
+        assert!(asks("Sure. Which city?"));
+        assert!(asks("**Which city?** 🌍\n"));
+        assert!(!asks("Which city? Tell me any time."));
+        assert!(!asks("It is sunny."));
+        assert!(!asks(""));
     }
 
     #[test]

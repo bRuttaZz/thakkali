@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 #[derive(Parser)]
-#[command(about = "Thakkali voice companion: client")]
+#[command(name = "thakkali", version, about = "Thakkali voice companion: client")]
 struct Cli {
     /// Config file [default: ~/.config/thakkali/client.toml if it exists, else config/client.toml]
     #[arg(short, long, env = "THAKKALI_CONFIG")]

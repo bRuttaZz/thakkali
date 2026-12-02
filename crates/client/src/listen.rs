@@ -19,9 +19,13 @@ const UPLINK: usize = FRAME * 4;
 const REFRACTORY_FRAMES: u32 = 150;
 const DUCK_HOLD: Duration = Duration::from_millis(1000);
 const NEAR_HOLD: Duration = Duration::from_secs(3);
+/// Wait after playback before a follow-up records: the sound card is still playing its last buffer.
+const SETTLE: Duration = Duration::from_millis(300);
 
 #[derive(Default)]
 struct Utterance {
+    /// An answer to our question, started without the wake word.
+    follow_up: bool,
     elapsed_ms: u32,
     speech_ms: u32,
     silence_ms: u32,
@@ -45,10 +49,12 @@ impl Utterance {
     }
 
     fn verdict(&self, c: &config::Listen) -> Verdict {
+        let (start_timeout, end_silence) =
+            if self.follow_up { (c.follow_up_ms, c.follow_up_silence_ms) } else { (c.start_timeout_ms, c.end_silence_ms) };
         let heard = self.speech_ms >= 160;
-        if (heard && self.silence_ms >= c.end_silence_ms) || self.elapsed_ms >= c.max_ms {
+        if (heard && self.silence_ms >= end_silence) || self.elapsed_ms >= c.max_ms {
             Verdict::Done
-        } else if !heard && self.elapsed_ms >= c.start_timeout_ms {
+        } else if !heard && self.elapsed_ms >= start_timeout {
             Verdict::Abandon
         } else {
             Verdict::Continue
@@ -76,6 +82,7 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
     let mut idle_since = Instant::now();
     let mut last_voice = Instant::now() - DUCK_HOLD;
     let mut last_near = Instant::now() - NEAR_HOLD;
+    let mut last_played = Instant::now() - SETTLE;
     let (mut frames, mut was_playing) = (0u64, false);
     eprintln!("connected to {}; say the wake word", s.name);
     s.set_state("idle");
@@ -83,9 +90,18 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
     loop {
         s.poll(Duration::ZERO)?;
         if matches!(state, State::Replying) && s.turn_done && io.player.is_empty() {
-            state = State::Idle;
-            idle_since = Instant::now();
-            s.set_state("idle");
+            if !s.follow_up || cfg.listen.follow_up_ms == 0 {
+                state = State::Idle;
+                idle_since = Instant::now();
+                s.set_state("idle");
+            } else if last_played.elapsed() >= SETTLE {
+                eprintln!("● listening for your answer");
+                s.begin(None, true)?;
+                s.hooks.emit("follow_up", json!({}));
+                s.set_state("listening");
+                state = State::Listening(Utterance { follow_up: true, ..Default::default() });
+                vad.reset();
+            }
         }
         if io.ended.load(Ordering::Relaxed) && matches!(state, State::Idle) && idle_since.elapsed() > Duration::from_secs(2) {
             break;
@@ -105,6 +121,9 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
             frames += 1;
             let t = frames as f32 / 100.0;
             let playing = !io.player.is_empty();
+            if playing {
+                last_played = Instant::now();
+            }
             if playing != was_playing {
                 if verbose {
                     eprintln!("  [{t:6.2}s] playback {}", if playing { "started" } else { "stopped" });
@@ -141,9 +160,11 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
                     s.hooks.emit("near_wake", json!({ "score": sc }));
                 }
             }
-            if score.is_some() && above >= cfg.wake.patience && refractory == 0 && !matches!(state, State::Listening(_)) {
+            let woken = matches!(&state, State::Listening(u) if !u.follow_up);
+            if score.is_some() && above >= cfg.wake.patience && refractory == 0 && !woken {
                 refractory = REFRACTORY_FRAMES;
                 above = 0;
+                uplink.clear();
                 if matches!(state, State::Replying) {
                     s.cancel()?;
                     io.player.clear();

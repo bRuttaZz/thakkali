@@ -64,6 +64,8 @@ pub struct Session {
     pub turn: u32,
     /// Server finished sending everything for `turn`.
     pub turn_done: bool,
+    /// The finished reply asked something.
+    pub follow_up: bool,
     active: Arc<AtomicU32>,
     events: Receiver<Msg>,
     printing: bool,
@@ -116,7 +118,7 @@ impl Session {
             }
         });
         let hooks = Hooks::start(plugins, conn.clone());
-        Ok(Self { conn, hooks, name, turn: 0, turn_done: true, active, events, printing: false, reply: String::new(), state: "" })
+        Ok(Self { conn, hooks, name, turn: 0, turn_done: true, follow_up: false, active, events, printing: false, reply: String::new(), state: "" })
     }
 
     /// Emits `state` to the hooks when it changes.
@@ -131,6 +133,7 @@ impl Session {
     pub fn begin(&mut self, text: Option<String>, speak: bool) -> Result<()> {
         self.turn += 1;
         self.turn_done = false;
+        self.follow_up = false;
         self.active.store(self.turn, Ordering::Relaxed);
         self.conn.send(&Msg::TurnStart { turn: self.turn, text, speak })
     }
@@ -181,9 +184,10 @@ impl Session {
                 self.hooks.emit("tool", json!({ "name": name }));
             }
             Msg::AudioStart { turn, .. } if current(turn) => self.set_state("speaking"),
-            Msg::TurnEnd { turn } if current(turn) => {
+            Msg::TurnEnd { turn, follow_up } if current(turn) => {
                 self.end_reply();
                 self.turn_done = true;
+                self.follow_up = follow_up;
             }
             Msg::ToolCall { id, name, args } => {
                 eprintln!("  · {name} (here)");

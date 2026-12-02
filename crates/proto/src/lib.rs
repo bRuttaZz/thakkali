@@ -43,7 +43,8 @@ pub enum Msg {
     Reply { turn: u32, delta: String },
     Tool { turn: u32, name: String },
     AudioStart { turn: u32, rate: u32 },
-    TurnEnd { turn: u32 },
+    /// `follow_up`: the reply ended with a question, so listen for the answer.
+    TurnEnd { turn: u32, #[serde(default)] follow_up: bool },
     ToolCall { id: String, name: String, args: Value },
     ToolResult { id: String, result: Value },
     Error { turn: Option<u32>, message: String },
@@ -81,6 +82,8 @@ mod tests {
     fn json_shape() {
         let s = serde_json::to_string(&Msg::AudioEnd { turn: 1 }).unwrap();
         assert_eq!(s, r#"{"type":"audio_end","turn":1}"#);
+        let old: Msg = serde_json::from_str(r#"{"type":"turn_end","turn":1}"#).unwrap();
+        assert_eq!(old, Msg::TurnEnd { turn: 1, follow_up: false });
     }
 
     #[test]

@@ -65,7 +65,7 @@ thakkalid prompt                                                  print the syst
 thakkalid dirs | clean [--yes]                                    same as for thakkali
 ```
 
-Both take `-c <config.toml>`. Without it they use `~/.config/thakkali/client.toml` (`server.toml`) if it exists, else `config/client.toml` (`config/server.toml`) under the current directory.
+Both take `--version` and `-c <config.toml>`. Without `-c` they use `~/.config/thakkali/client.toml` (`server.toml`) if it exists, else `config/client.toml` (`config/server.toml`) under the current directory.
 Set `THAKKALI_SECRET` in the environment of the server, the clients and the avatar to require a shared token (see [Protocol](docs/protocol.md#compatibility-and-security)).
 
 ## Customising

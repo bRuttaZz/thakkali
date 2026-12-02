@@ -5,6 +5,7 @@
 -- Requests carry THAKKALI_SECRET (or `token`) as a Bearer token, which the avatar checks.
 local KEEP_THOUGHTS = 5
 local state, reply, down_until, thoughts = "idle", "", 0, {}
+local answering = false   -- listening because we asked something, not because we were interrupted
 
 local function post(ctx, path, body)
   local c = ctx.config
@@ -28,12 +29,15 @@ return {
     if state == "idle" then set(ctx, "wakeword") end
   end,
 
+  on_follow_up = function() answering = true end,
+
   on_state = function(e, ctx)
     local prev = state
     state = e.state
     if state == "listening" then
       reply = ""
-      set(ctx, prev == "speaking" and "interrupted" or "listening")
+      set(ctx, prev == "speaking" and not answering and "interrupted" or "listening")
+      answering = false
     elseif state == "thinking" then
       set(ctx, "thinking")
     elseif state == "speaking" then

@@ -4,7 +4,7 @@
 use crate::config::Config;
 use crate::llm::Llm;
 use crate::speech::{Stt, Tts};
-use crate::text::{Sentences, one_line, speakable};
+use crate::text::{Sentences, asks, one_line, speakable};
 use anyhow::{Result, bail};
 use proto::{Frame, Link, Msg, ToolSpec, from_pcm, to_pcm};
 use script::{Plugins, speak_of};
@@ -154,24 +154,26 @@ fn start(s: &Arc<Session>, t: &Turn, input: Input) {
     let (s, id, speak, cancel) = (s.clone(), t.id, t.speak, t.cancel.clone());
     s.running.fetch_add(1, Ordering::Relaxed);
     thread::spawn(move || {
-        if let Err(e) = run_turn(&s, id, input, speak, &cancel) {
+        let follow_up = run_turn(&s, id, input, speak, &cancel).unwrap_or_else(|e| {
             eprintln!("turn {id}: {e:#}");
             let _ = s.out.msg(&Msg::Error { turn: Some(id), message: format!("{e:#}") });
-        }
-        let _ = s.out.msg(&Msg::TurnEnd { turn: id });
+            false
+        });
+        let _ = s.out.msg(&Msg::TurnEnd { turn: id, follow_up });
         *s.last_active.lock().unwrap() = Instant::now();
         s.running.fetch_sub(1, Ordering::Relaxed);
     });
 }
 
-fn run_turn(s: &Arc<Session>, turn: u32, input: Input, speak: bool, cancel: &Arc<AtomicBool>) -> Result<()> {
+/// Returns whether the reply asks the user something.
+fn run_turn(s: &Arc<Session>, turn: u32, input: Input, speak: bool, cancel: &Arc<AtomicBool>) -> Result<bool> {
     let text = match input {
         Input::Text(t) => t,
         Input::Audio(pcm) => s.eng.stt.transcribe(proto::MIC_RATE, &from_pcm(&pcm)),
     };
     s.out.msg(&Msg::Transcript { turn, text: text.clone() })?;
     if text.is_empty() || cancel.load(Ordering::Relaxed) {
-        return Ok(());
+        return Ok(false);
     }
     s.eng.plugins.emit("transcript", &json!({ "text": text }));
 
@@ -180,8 +182,9 @@ fn run_turn(s: &Arc<Session>, turn: u32, input: Input, speak: bool, cancel: &Arc
     voice.finish();
     let reply = reply?;
     if cancel.load(Ordering::Relaxed) {
-        return Ok(());
+        return Ok(false);
     }
+    let follow_up = asks(&reply);
     s.eng.plugins.emit("reply", &json!({ "text": text, "reply": reply }));
     let mut h = s.history.lock().unwrap();
     h.push(json!({ "role": "user", "content": text }));
@@ -191,7 +194,7 @@ fn run_turn(s: &Arc<Session>, turn: u32, input: Input, speak: bool, cancel: &Arc
         let drop = h.len() - keep;
         h.drain(..drop);
     }
-    Ok(())
+    Ok(follow_up)
 }
 
 fn respond(s: &Session, turn: u32, text: &str, voice: &Voice, cancel: &AtomicBool) -> Result<String> {

@@ -32,7 +32,7 @@ Every JSON message has a `"type"` field.
 | `tool` | S→C | `turn`, `name` | the server is running a tool |
 | `reply` | S→C | `turn`, `delta` | a piece of reply text |
 | `audio_start` | S→C | `turn`, `rate` | reply audio follows at `rate` Hz |
-| `turn_end` | S→C | `turn` | all text and audio for the turn has been sent |
+| `turn_end` | S→C | `turn`, `follow_up` | all text and audio for the turn has been sent; `follow_up` (default false): the reply ended with a question, so the client may start a voice turn without the wake word |
 | `tool_call` | S→C | `id`, `name`, `args` | run a client tool |
 | `tool_result` | C→S | `id`, `result` | its result (same conventions as Lua tools) |
 | `error` | S→C | `turn?`, `message` | something failed; a `turn_end` still follows |

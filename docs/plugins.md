@@ -72,6 +72,7 @@ Hooks are called as `on_<event>(payload, ctx)`.
 |---|---|---|
 | `near_wake` | client | `{ score }`: idle, and the wake word score reached `wake.near` (at most every 3 s) |
 | `wake` | client | `{}` |
+| `follow_up` | client | `{}`: the reply asked something; listening for the answer without the wake word |
 | `state` | client | `{ state = "idle" \| "listening" \| "thinking" \| "speaking" }`; only on change. A reply goes back to `thinking` while playback pauses, e.g. during a tool call |
 | `transcript` | both | `{ text }` |
 | `tool` | client | `{ name }` |

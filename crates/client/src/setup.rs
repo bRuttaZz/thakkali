@@ -93,6 +93,8 @@ vad_threshold = 0.5
 end_silence_ms = 700
 start_timeout_ms = 5000
 max_ms = 15000
+follow_up_ms = 7000          # after a reply that asks something: wait this long for an answer, no wake word needed; 0 = off
+follow_up_silence_ms = 1000  # end_silence_ms for that answer
 
 [audio]
 input = ""    # substring of a device name (see `thakkali devices`); empty = system default

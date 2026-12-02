@@ -36,6 +36,6 @@ expect $T/voice-heard.txt "Paris" "reply audio played"
 $B/thakkalid say "Hey Thakkali, tell me a story about a little dragon, in five sentences." \
   "Hey Thakkali, what time is it?" --gap 13 -o $T/barge.wav 2>/dev/null
 $B/thakkali listen --input $T/barge.wav --output $T/barge-out.wav --echo 0.4 > $T/barge.txt 2>&1
-[ "$(grep -c "● listening" $T/barge.txt)" = 2 ] && ok "wake word heard over own voice (AEC)" || fail "barge-in" $T/barge.txt
+[ "$(grep -c "● listening$" $T/barge.txt)" = 2 ] && ok "wake word heard over own voice (AEC)" || fail "barge-in" $T/barge.txt
 expect $T/barge.txt "you> What time is it" "barge-in starts a new turn"
 echo "all passed"

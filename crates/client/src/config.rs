@@ -44,11 +44,15 @@ pub struct Listen {
     pub end_silence_ms: u32,
     pub start_timeout_ms: u32,
     pub max_ms: u32,
+    /// After a reply that asks something: how long to wait for an answer without the wake word (0 = off).
+    pub follow_up_ms: u32,
+    /// `end_silence_ms` for such an answer.
+    pub follow_up_silence_ms: u32,
 }
 
 impl Default for Listen {
     fn default() -> Self {
-        Self { vad_threshold: 0.5, end_silence_ms: 700, start_timeout_ms: 5000, max_ms: 15000 }
+        Self { vad_threshold: 0.5, end_silence_ms: 700, start_timeout_ms: 5000, max_ms: 15000, follow_up_ms: 7000, follow_up_silence_ms: 1000 }
     }
 }
 
