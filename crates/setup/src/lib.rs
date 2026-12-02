@@ -2,11 +2,13 @@
 //! Interactive setup helpers shared by `thakkali setup` and `thakkalid setup`:
 //! prompts, a download plan the user confirms, and downloads (optionally unpacking .tar.bz2).
 //!
-//! A working directory always has the repo's layout: `config/`, `models/`, `plugins/`, `prompts/`.
+//! Where the files go is decided by [`Layout`] (see `places.rs`).
 
 pub mod catalog;
+pub mod places;
 
 pub use catalog::{Catalog, Entry};
+pub use places::Layout;
 use anyhow::{Context, Result, bail};
 use dialoguer::{Confirm, Input, Select};
 use std::fs;
@@ -21,7 +23,7 @@ pub struct Choice<T> {
     pub value: T,
 }
 
-/// A file to fetch. `dest` is relative to the working directory; with `unpack`,
+/// A file to fetch. `dest` is relative to the data directory; with `unpack`,
 /// it is the directory the archive's top-level folder becomes.
 pub struct Asset {
     pub url: String,
@@ -39,7 +41,7 @@ pub struct Ui {
 impl Ui {
     pub fn new(yes: bool) -> Result<Self> {
         if !yes && !std::io::stdin().is_terminal() {
-            bail!("setup is interactive; run it in a terminal or pass --yes to accept the defaults");
+            bail!("this command asks questions; run it in a terminal or pass --yes");
         }
         Ok(Self { yes })
     }

@@ -1,64 +1,91 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `thakkali setup`: choose and download the wake word models, then write a working directory.
+//! `thakkali setup`: choose a wake word (built in, downloaded or your own), then write the config, models and plugins.
 
 use anyhow::{Context, Result};
-use setup::{Catalog, Choice, Entry, Ui};
-use std::path::PathBuf;
+use setup::{Catalog, Choice, Entry, Layout, Ui};
+use std::path::{Path, PathBuf};
+
+const WAKE_DIR: &str = "models/wakeword";
+
+// Shipped inside the binary and written out by setup: openWakeWord's feature models and our wake word.
+type Model = (&'static str, &'static [u8]);
+const MEL: Model = ("melspectrogram.onnx", include_bytes!("../../../models/wakeword/melspectrogram.onnx"));
+const EMBEDDING: Model = ("embedding_model.onnx", include_bytes!("../../../models/wakeword/embedding_model.onnx"));
+const HEY_THAKKALI: Model = ("hey_thakkali.onnx", include_bytes!("../../../models/wakeword/hey_thakkali.onnx"));
 
 enum Wake {
+    BuiltIn,
     Pretrained(Entry),
     Custom,
+}
+
+/// Writes a built-in model unless a file is already there.
+fn unpack(dir: &Path, (name, bytes): Model) -> Result<()> {
+    let rel = Path::new(WAKE_DIR).join(name);
+    let path = dir.join(&rel);
+    if path.exists() {
+        eprintln!("  already present: {}", rel.display());
+        return Ok(());
+    }
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
+    eprintln!("  wrote {} (built in)", rel.display());
+    Ok(())
 }
 
 pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<()> {
     let ui = Ui::new(yes)?;
     ui.heading("Client setup");
-    let dir = PathBuf::from(match dir {
-        Some(d) => d.display().to_string(),
-        None => ui.input("Working directory", ".")?,
-    });
+    let layout = Layout::choose(&ui, dir)?;
+    let (dir, data, up) = (&layout.root, &layout.data, layout.up());
     let server = ui.input("Server address", &format!("ws://127.0.0.1:{}", proto::DEFAULT_PORT))?;
     let token = ui.input("Token (empty if the server has none)", "")?;
 
     ui.heading("Wake word");
-    let (cat, catalog_text) = Catalog::load(catalog.as_deref(), &dir)?;
-    let mut choices: Vec<_> = cat.wake.models.iter().map(|e| e.choice()).map(|c| Choice { label: c.label, detail: c.detail, value: Wake::Pretrained(c.value) }).collect();
+    let (cat, catalog_text) = Catalog::load(catalog.as_deref(), &dir.join(layout.config(setup::catalog::FILE)))?;
+    let mut choices = vec![Choice { label: "\"Hey Thakkali\"".into(), detail: "built in · personal, non-commercial".into(), value: Wake::BuiltIn }];
+    choices.extend(cat.wake.models.iter().map(|e| e.choice()).map(|c| Choice { label: c.label, detail: c.detail, value: Wake::Pretrained(c.value) }));
     choices.push(Choice { label: "My own model".into(), detail: "an openWakeWord .onnx trained for your companion's name".into(), value: Wake::Custom });
     let wake = ui.choose("Wake word", choices)?;
     let wake_file = match &wake {
+        Wake::BuiltIn => {
+            unpack(data, HEY_THAKKALI)?;
+            HEY_THAKKALI.0.to_string()
+        }
+        Wake::Pretrained(e) if !ui.fetch(data, &[e.asset("wakeword")])? => {
+            eprintln!("Nothing downloaded; setup stopped.");
+            return Ok(());
+        }
         Wake::Pretrained(e) => e.file_name().to_string(),
         Wake::Custom => {
             let src = PathBuf::from(ui.input("Path to your .onnx wake word model", "")?);
             let name = src.file_name().context("not a file path")?.to_string_lossy().to_string();
-            let dest = dir.join("models/wakeword").join(&name);
+            let dest = data.join(WAKE_DIR).join(&name);
             std::fs::create_dir_all(dest.parent().unwrap())?;
             std::fs::copy(&src, &dest).with_context(|| format!("copying {}", src.display()))?;
             eprintln!("  copied {} → {}", src.display(), dest.display());
             name
         }
     };
-
-    let mut assets = vec![cat.wake.melspectrogram.asset("wakeword"), cat.wake.embedding.asset("wakeword")];
-    if let Wake::Pretrained(e) = &wake {
-        assets.push(e.asset("wakeword"));
+    for model in [MEL, EMBEDDING] {
+        unpack(data, model)?;
     }
-    if !ui.fetch(&dir, &assets)? {
-        eprintln!("Nothing downloaded; setup stopped.");
-        return Ok(());
-    }
+    // hey_thakkali was tuned on real recordings; the others start from openWakeWord's defaults
+    let (threshold, patience) = if matches!(wake, Wake::BuiltIn) { (0.7, 2) } else { (0.5, 1) };
+    let wake_path = |name: &str| layout.rel(&data.join(WAKE_DIR).join(name));
 
     let config = format!(
         r#"# Written by `thakkali setup`. Relative paths resolve against this file's directory.
 server = "{server}"
 token = "{token}"
-plugins = "../plugins/client"
+plugins = "{up}plugins/client"
 
 [wake]
-melspectrogram = "../{mel}"
-embedding = "../{emb}"
-model = "../models/wakeword/{wake_file}"
-threshold = 0.5   # tune with `thakkali detect <recording.wav>`
-patience = 1      # consecutive 80 ms frames over the threshold needed to wake
+melspectrogram = "{mel}"
+embedding = "{emb}"
+model = "{model}"
+threshold = {threshold}   # tune with `thakkali detect <recording.wav>`
+patience = {patience}      # consecutive 80 ms frames over the threshold needed to wake
 near = 0.4        # a score this high while idle emits near_wake (avatar peeks); 0 = off
 
 [listen]
@@ -86,24 +113,26 @@ url = "http://127.0.0.1:5055"
 timeout = 0.5   # seconds per request
 retry = 30      # seconds to wait after the avatar could not be reached
 "#,
-        mel = cat.wake.melspectrogram.dest("wakeword").display(),
-        emb = cat.wake.embedding.dest("wakeword").display(),
+        mel = wake_path(MEL.0),
+        emb = wake_path(EMBEDDING.0),
+        model = wake_path(&wake_file),
     );
 
     ui.heading("Files");
-    ui.write(&dir, "config/client.toml", &config)?;
-    ui.write(&dir, setup::catalog::FILE, &catalog_text)?;
+    ui.write(dir, &layout.config("client.toml"), &config)?;
+    ui.write(dir, &layout.config(setup::catalog::FILE), &catalog_text)?;
     for (file, code) in [
         ("desktop.lua", include_str!("../../../plugins/client/desktop.lua")),
         ("state.lua", include_str!("../../../plugins/client/state.lua")),
         ("avatar.lua", include_str!("../../../plugins/client/avatar.lua")),
     ] {
-        ui.write(&dir, &format!("plugins/client/{file}"), code)?;
+        ui.write(dir, &format!("plugins/client/{file}"), code)?;
     }
 
-    let cfg = dir.join("config/client.toml");
+    let flag = layout.flag("client.toml");
+    layout.summary();
     ui.heading("Next");
-    eprintln!("  thakkali -c {} devices      # check your mic and speaker", cfg.display());
-    eprintln!("  thakkali -c {} listen       # start the voice loop", cfg.display());
+    eprintln!("  thakkali{flag} devices      # check your mic and speaker");
+    eprintln!("  thakkali{flag} listen       # start the voice loop");
     Ok(())
 }

@@ -29,7 +29,7 @@ flowchart LR
 
 ## Download
 
-Each `v*` tag publishes x86_64 and arm64 builds of `thakkali` and `thakkalid` on the releases page; see [Building](docs/building.md#releases). Unpack one and run `./thakkalid setup` or `./thakkali setup`.
+Each `v*` tag publishes x86_64 and arm64 builds on the releases page: a `.tar.gz` with both binaries and the licence notices, and the standalone `thakkali-<version>-<arch>-linux` and `thakkalid-<version>-<arch>-linux` binaries; see [Building](docs/building.md#releases). Unpack the archive (or `chmod +x` a standalone binary) and run `./thakkalid setup` or `./thakkali setup`.
 
 ## Quick start (CPU, everything in Docker)
 
@@ -48,11 +48,13 @@ Run the end-to-end checks with `scripts/dev scripts/e2e.sh`. They cover wake wor
 ## CLI
 
 ```
-thakkali setup [--dir D] [--catalog F] [--yes]                    choose and download models (interactive)
+thakkali setup [--dir D] [--catalog F] [--yes]                    choose a wake word, write config and plugins
 thakkali listen [--input in.wav --output out.wav --echo G] [-v]   always-on voice loop
 thakkali ask <text> [--speak]                                     text turn
 thakkali detect <wav>                                             wake word scores
 thakkali devices                                                  audio devices
+thakkali dirs                                                     configs in use and every file thakkali made
+thakkali clean [--yes]                                            delete ~/.config/thakkali and ~/.local/share/thakkali
 
 thakkalid setup [--dir D] [--catalog F] [--yes]                   choose and download models (interactive)
 thakkalid [serve]                                                 run the server
@@ -60,9 +62,10 @@ thakkalid say <text>... [-o out.wav] [--gap S]                    TTS to a file
 thakkalid transcribe <wav>                                        STT a file
 thakkalid tool [name] [json-args] [--text utterance]              run or list plugin tools
 thakkalid prompt                                                  print the system prompt the LLM gets
+thakkalid dirs | clean [--yes]                                    same as for thakkali
 ```
 
-Both take `-c <config.toml>`. The defaults are `config/client.toml` and `config/server.toml`.
+Both take `-c <config.toml>`. Without it they use `~/.config/thakkali/client.toml` (`server.toml`) if it exists, else `config/client.toml` (`config/server.toml`) under the current directory.
 Set `THAKKALI_SECRET` in the environment of the server, the clients and the avatar to require a shared token (see [Protocol](docs/protocol.md#compatibility-and-security)).
 
 ## Customising
@@ -74,12 +77,32 @@ Set `THAKKALI_SECRET` in the environment of the server, the clients and the avat
 
 `thakkalid prompt` prints the result.
 
+## Where files go
+
+`setup` asks where to keep things. The default is the shared XDG places, used by both binaries:
+
+| place | what |
+|---|---|
+| `~/.config/thakkali/` (`$XDG_CONFIG_HOME`) | `client.toml`, `server.toml`, `catalog.toml`, `plugins/client/`, `plugins/server/`, `prompts/` |
+| `~/.local/share/thakkali/` (`$XDG_DATA_HOME`) | `models/{stt,tts,llm,wakeword}/` (a few GB with the default LLM), `memory.md` |
+
+The other choice, or `setup --dir D`, puts everything in one working directory with this repo's layout: `D/config/`, `D/models/`, `D/plugins/`, `D/prompts/`, `D/memory.md`. Edit plugins and prompts where setup wrote them. `thakkali dirs` shows which configs are in use and lists every file with its size.
+
+### Uninstall
+
+`thakkali clean` (or `thakkalid clean`) lists, then deletes after you confirm, `~/.config/thakkali` and `~/.local/share/thakkali`: configs, plugins, prompts, models and memory. Anything else is yours to remove:
+
+- working directories made with `setup --dir`, or by choosing "A working directory";
+- `$XDG_RUNTIME_DIR/thakkali.state` (else `/tmp/thakkali.state`), written by the `state` plugin; it is gone after a reboot;
+- the `thakkali` and `thakkalid` binaries;
+- from a source checkout: `target/`, `.cache/`, `dist/`, and the `thakkali-build` Docker image (`docker rmi thakkali-build`).
+
 ## Layout
 
 ```
 crates/proto    WebSocket transport + messages
 crates/script   Lua plugin host (shared)
-crates/setup    interactive model download (shared)
+crates/setup    interactive setup, model download, dirs and clean (shared)
 crates/server   thakkalid
 crates/client   thakkali
 plugins/        server/ and client/ Lua plugins

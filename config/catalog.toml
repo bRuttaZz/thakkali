@@ -139,19 +139,8 @@ size_mb = 5030
 license = "Apache-2.0"
 thinking = true
 
-# Wake word (openWakeWord): two shared feature models, plus one wake word model.
-[wake.melspectrogram]
-label = "openWakeWord melspectrogram"
-url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx"
-size_mb = 1
-license = "Apache-2.0"
-
-[wake.embedding]
-label = "openWakeWord speech embedding"
-url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx"
-size_mb = 1
-license = "Apache-2.0"
-
+# Pretrained openWakeWord wake words offered by `thakkali setup`. The shared feature models
+# (melspectrogram, embedding) and "Hey Thakkali" are built into thakkali, and setup writes them out.
 [[wake.models]]
 label = "\"Hey Jarvis\""
 url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.onnx"

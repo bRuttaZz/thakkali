@@ -65,7 +65,7 @@ All 319 crates compiled into the binaries are listed with versions in [third-par
 
 ## Models
 
-**Models are not part of this repository** and are not covered by its licence. `thakkalid setup` and `thakkali setup` download them from their publishers, using the links in `config/catalog.toml`, after showing each URL and licence, and only once you confirm. Your use of a model is governed by that model's terms.
+**Models are not covered by this repository's licence.** `thakkalid setup` and `thakkali setup` download them from their publishers, using the links in `config/catalog.toml`, after showing each URL and licence, and only once you confirm. The exceptions are the two openWakeWord feature models and `hey_thakkali`, which are kept in `models/wakeword`, built into the `thakkali` binary, and written out by `thakkali setup`. Your use of a model is governed by that model's terms.
 
 | model | used for | licence | key obligations |
 |---|---|---|---|
@@ -74,9 +74,9 @@ All 319 crates compiled into the binaries are listed with versions in [third-par
 | Piper voice models (rhasspy/piper-voices) | TTS | MIT (model files) | keep notice |
 | … their training datasets (shown per voice in setup) | TTS | varies, see below | follow the dataset terms |
 | Qwen3-4B-Instruct-2507, Qwen3-1.7B, Qwen3-8B (Alibaba Qwen, GGUF by unsloth) | LLM | Apache-2.0 | keep licence and notices |
-| openWakeWord `melspectrogram`, `embedding_model` | wake word features | Apache-2.0 | keep notices |
+| openWakeWord `melspectrogram`, `embedding_model` (v0.5.1, built in) | wake word features | Apache-2.0 | keep notices |
 | openWakeWord pretrained wake words (hey_jarvis, alexa, hey_mycroft, hey_rhasspy) | wake word | CC BY-NC-SA 4.0 | non-commercial only, credit, share-alike |
-| hey_thakkali (trained here, [training/wakeword](../training/wakeword/README.md)) | wake word | trained on research data (ACAV100M, AudioSet); the first model also on CC BY-NC MMS-TTS clips | personal, non-commercial |
+| hey_thakkali (trained here, [training/wakeword](../training/wakeword/README.md); built in) | wake word | trained on research data (ACAV100M, AudioSet); the first model also on CC BY-NC MMS-TTS clips | personal, non-commercial |
 
 Dataset licences of the Piper voices offered in setup:
 

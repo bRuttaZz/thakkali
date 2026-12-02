@@ -17,7 +17,7 @@ scripts/dev cargo test --workspace       # unit tests
 
 Each binary has an interactive `setup` command. It asks:
 
-1. which working directory to use;
+1. where to keep the files: `~/.config/thakkali` plus `~/.local/share/thakkali` for models (the default), or one working directory;
 2. a few settings (name, server address, token);
 3. which model to use for each role.
 
@@ -26,28 +26,31 @@ It then prints a **download plan**: the exact URL, size, licence and destination
 ```sh
 thakkalid setup              # on the server: STT, voice, LLM
 thakkali setup               # on each client: wake word
-thakkalid setup --dir ~/thakkali --yes   # non-interactive: accept the defaults
+thakkalid setup --yes        # non-interactive: accept the defaults (XDG places)
+thakkalid setup --dir ~/thakkali --yes   # … into a working directory instead
 ```
 
-A working directory has the same layout as this repo, so the repo itself is one:
+The shared XDG places are used by both binaries. A working directory has the same layout as this repo, so the repo itself is one:
 
 ```
-<dir>/config/{server,client,catalog}.toml   models/{stt,tts,llm,wakeword}/   plugins/{server,client}/   prompts/system.md
+~/.config/thakkali/{server,client,catalog}.toml   plugins/{server,client}/   prompts/
+~/.local/share/thakkali/models/{stt,tts,llm,wakeword}/   memory.md
+<dir>/config/{server,client,catalog}.toml   models/{stt,tts,llm,wakeword}/   plugins/{server,client}/   prompts/   memory.md
 ```
 
-Run either binary with `-c <dir>/config/<name>.toml`, or from inside `<dir>` with no flag.
+Without `-c` (or `THAKKALI_CONFIG` / `THAKKALI_SERVER_CONFIG`), each binary uses `~/.config/thakkali/<name>.toml` if it exists, else `config/<name>.toml` under the current directory. `thakkali dirs` shows both choices and every file; `thakkali clean` deletes the XDG places (see the README's [Uninstall](../README.md#uninstall)).
 
 | role | choices in setup | default |
 |---|---|---|
 | STT | Parakeet TDT 0.6B v2 (English) or v3 (25 European languages); Zipformer small (light) | Parakeet v2 |
 | voice | 12 English Piper voices (US and British, female and male) | `en_US-ryan-high` (non-commercial dataset) |
 | LLM | Qwen3-4B-Instruct-2507 Q4_K_M or Q8_0; Qwen3-1.7B; Qwen3-8B; or bring your own endpoint | Qwen3-4B Q4_K_M |
-| wake word | hey_jarvis, alexa, hey_mycroft, hey_rhasspy, or your own `.onnx` | hey_jarvis |
+| wake word | hey_thakkali (built in), hey_jarvis, alexa, hey_mycroft, hey_rhasspy, or your own `.onnx` | hey_thakkali |
 
 All model links, sizes and licences live in the registry **`config/catalog.toml`**, not in the code. Setup reads, in order:
 
 1. `--catalog <file>`;
-2. `<dir>/config/catalog.toml`, which setup saves into every working directory;
+2. the `catalog.toml` setup saved next to the config;
 3. the copy built into the binary.
 
 When an upstream moves, or you want to add a model, edit that file; no rebuild is needed. `scripts/dev cargo test -p setup -- --ignored` checks that every link still resolves.
@@ -104,7 +107,7 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`, which does the followin
 
 1. builds and tests both binaries in the build image, on GitHub's x86_64 and arm64 runners;
 2. packages each with `scripts/package.sh`;
-3. publishes a GitHub release with `thakkali-<tag>-<arch>-linux.tar.gz` and its `.sha256`.
+3. publishes a GitHub release with, per arch, `thakkali-<tag>-<arch>-linux.tar.gz` plus the standalone `thakkali-<tag>-<arch>-linux` and `thakkalid-<tag>-<arch>-linux`, each with a `.sha256`.
 
 A tag with a hyphen (`v0.2.0-rc1`) becomes a pre-release.
 
@@ -112,13 +115,15 @@ A tag with a hyphen (`v0.2.0-rc1`) becomes a pre-release.
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-Each archive holds `thakkali`, `thakkalid`, the licence and the third-party notices. They are CPU builds, needing glibc 2.35+ (Ubuntu 22.04, JetPack 6, or newer). `thakkali` also needs ALSA's `libasound.so.2`, which desktops with PulseAudio or PipeWire already have. The Jetson GPU server is still built on the device, as shown above. Unpack the archive, then run `./thakkalid setup` or `./thakkali setup`.
+Each archive holds `thakkali`, `thakkalid`, the licence and the third-party notices. They are CPU builds, needing glibc 2.35+ (Ubuntu 22.04, JetPack 6, or newer). `thakkali` also needs ALSA's `libasound.so.2`, which desktops with PulseAudio or PipeWire already have. The Jetson GPU server is still built on the device, as shown above. Unpack the archive, or download a standalone binary and `chmod +x` it, then run `./thakkalid setup` or `./thakkali setup`.
 
 The arm64 job uses the `ubuntu-24.04-arm` runner. GitHub offers it free for public repositories; if your plan has no arm64 runners, delete that matrix entry.
 
 ## Your own name
 
-1. Train an openWakeWord model for the name with [`training/wakeword`](../training/wakeword/README.md) (`make all install`; it is set up for "hey Thakkali"). Then choose "My own model" in `thakkali setup`, or set `wake.model` in `config/client.toml` and tune `wake.threshold` and `wake.patience` (consecutive 80 ms frames over the threshold needed to wake; default 1). `thakkali detect clip.wav` prints a recording's best score and its longest run of frames over the threshold.
+"Hey Thakkali" and openWakeWord's two feature models are built into `thakkali`, and `thakkali setup` writes them to `models/wakeword/`; the other pretrained wake words are downloaded.
+
+1. Train an openWakeWord model for the name with [`training/wakeword`](../training/wakeword/README.md) (`make all install`; it is set up for "hey Thakkali"). Then choose "My own model" in `thakkali setup`, or set `wake.model` in `config/client.toml` (`make install` there also replaces the built-in copy at the next build) and tune `wake.threshold` and `wake.patience` (consecutive 80 ms frames over the threshold needed to wake; default 1). `thakkali detect clip.wav` prints a recording's best score and its longest run of frames over the threshold.
 2. Set `name` in `config/server.toml` (`thakkalid setup` asks for it). The system prompt in `prompts/system.md` uses `{{name}}`, `{{date}}` and any key from `[vars]`.
 
 ## Licence

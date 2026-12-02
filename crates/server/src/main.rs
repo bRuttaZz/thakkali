@@ -17,8 +17,9 @@ use std::time::Instant;
 #[derive(Parser)]
 #[command(about = "Thakkali voice companion: server")]
 struct Cli {
-    #[arg(short, long, default_value = "config/server.toml", env = "THAKKALI_SERVER_CONFIG")]
-    config: PathBuf,
+    /// Config file [default: ~/.config/thakkali/server.toml if it exists, else config/server.toml]
+    #[arg(short, long, env = "THAKKALI_SERVER_CONFIG")]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -27,15 +28,23 @@ struct Cli {
 enum Cmd {
     /// Listen for clients (default)
     Serve,
-    /// Choose and download models, then write a working directory (interactive)
+    /// Choose and download models, then write the config, prompts and plugins (interactive)
     Setup {
-        /// Working directory to set up (asked if omitted)
+        /// Working directory to set up (asked if omitted: the XDG places or a working directory)
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// Model registry to use instead of <dir>/config/catalog.toml or the built-in one
+        /// Model registry to use instead of the saved catalog.toml or the built-in one
         #[arg(long)]
         catalog: Option<PathBuf>,
         /// Accept all defaults without asking
+        #[arg(short, long)]
+        yes: bool,
+    },
+    /// Show which config each binary loads and every file in thakkali's folders
+    Dirs,
+    /// Delete ~/.config/thakkali and ~/.local/share/thakkali: configs, plugins, prompts, models, memory
+    Clean {
+        /// Do not ask first
         #[arg(short, long)]
         yes: bool,
     },
@@ -64,13 +73,16 @@ enum Cmd {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    if let Some(Cmd::Setup { dir, catalog, yes }) = cli.cmd {
-        return setup::run(dir, catalog, yes);
+    match cli.cmd {
+        Some(Cmd::Setup { dir, catalog, yes }) => return setup::run(dir, catalog, yes),
+        Some(Cmd::Dirs) => return ::setup::places::list(),
+        Some(Cmd::Clean { yes }) => return ::setup::places::clean(yes),
+        _ => {}
     }
-    let cfg = Config::load(&cli.config)?;
+    let cfg = Config::load(&cli.config.unwrap_or_else(|| ::setup::places::default_config("server.toml")))?;
     match cli.cmd.unwrap_or(Cmd::Serve) {
         Cmd::Serve => serve(cfg),
-        Cmd::Setup { .. } => unreachable!(),
+        Cmd::Setup { .. } | Cmd::Dirs | Cmd::Clean { .. } => unreachable!(),
         Cmd::Say { text, out, gap } => {
             let tts = speech::Tts::new(&cfg.tts)?;
             let t = Instant::now();

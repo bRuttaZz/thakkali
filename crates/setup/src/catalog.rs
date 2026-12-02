@@ -7,7 +7,7 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 const DEFAULT: &str = include_str!("../../../config/catalog.toml");
-pub const FILE: &str = "config/catalog.toml";
+pub const FILE: &str = "catalog.toml";
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct Entry {
@@ -25,8 +25,6 @@ pub struct Entry {
 
 #[derive(Deserialize, Debug)]
 pub struct Wake {
-    pub melspectrogram: Entry,
-    pub embedding: Entry,
     pub models: Vec<Entry>,
 }
 
@@ -70,13 +68,12 @@ impl Entry {
 }
 
 impl Catalog {
-    /// `explicit` file, else `<dir>/config/catalog.toml`, else the built-in default.
-    /// Returns the catalog and its source text (to save into a new working directory).
-    pub fn load(explicit: Option<&Path>, dir: &Path) -> Result<(Self, String)> {
-        let local = dir.join(FILE);
+    /// `explicit` file, else the `local` one if it exists, else the built-in default.
+    /// Returns the catalog and its source text (to save next to the config).
+    pub fn load(explicit: Option<&Path>, local: &Path) -> Result<(Self, String)> {
         let (text, from) = match explicit {
             Some(p) => (std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?, p.display().to_string()),
-            None if local.exists() => (std::fs::read_to_string(&local)?, local.display().to_string()),
+            None if local.exists() => (std::fs::read_to_string(local)?, local.display().to_string()),
             None => (DEFAULT.to_string(), "built-in catalog".into()),
         };
         let catalog = toml::from_str(&text).with_context(|| format!("parsing {from}"))?;
@@ -85,7 +82,7 @@ impl Catalog {
     }
 
     pub fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.stt.iter().chain(&self.voice).chain(&self.llm).chain([&self.wake.melspectrogram, &self.wake.embedding]).chain(&self.wake.models)
+        self.stt.iter().chain(&self.voice).chain(&self.llm).chain(&self.wake.models)
     }
 }
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Pushing a v* tag builds thakkali and thakkalid (CPU) for x86_64 and arm64 in the build image
-# and publishes them as a GitHub release. Tags with a hyphen (v1.0.0-rc1) become pre-releases.
+# and publishes them as a GitHub release: per arch, a .tar.gz plus the two standalone binaries.
+# Tags with a hyphen (v1.0.0-rc1) become pre-releases.
 name: release
 
 on:

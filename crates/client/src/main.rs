@@ -15,8 +15,9 @@ use std::time::Duration;
 #[derive(Parser)]
 #[command(about = "Thakkali voice companion: client")]
 struct Cli {
-    #[arg(short, long, default_value = "config/client.toml", env = "THAKKALI_CONFIG")]
-    config: PathBuf,
+    /// Config file [default: ~/.config/thakkali/client.toml if it exists, else config/client.toml]
+    #[arg(short, long, env = "THAKKALI_CONFIG")]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -48,15 +49,23 @@ enum Cmd {
     Detect { wav: PathBuf },
     /// List audio devices
     Devices,
-    /// Choose and download the wake word models, then write a working directory (interactive)
+    /// Choose a wake word, then write the config, models and plugins (interactive)
     Setup {
-        /// Working directory to set up (asked if omitted)
+        /// Working directory to set up (asked if omitted: the XDG places or a working directory)
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// Model registry to use instead of <dir>/config/catalog.toml or the built-in one
+        /// Model registry to use instead of the saved catalog.toml or the built-in one
         #[arg(long)]
         catalog: Option<PathBuf>,
         /// Accept all defaults without asking
+        #[arg(short, long)]
+        yes: bool,
+    },
+    /// Show which config each binary loads and every file in thakkali's folders
+    Dirs,
+    /// Delete ~/.config/thakkali and ~/.local/share/thakkali: configs, plugins, prompts, models, memory
+    Clean {
+        /// Do not ask first
         #[arg(short, long)]
         yes: bool,
     },
@@ -67,9 +76,11 @@ fn main() -> Result<()> {
     match cli.cmd {
         Cmd::Devices => return audio::list(),
         Cmd::Setup { dir, catalog, yes } => return setup::run(dir, catalog, yes),
+        Cmd::Dirs => return ::setup::places::list(),
+        Cmd::Clean { yes } => return ::setup::places::clean(yes),
         _ => {}
     }
-    let cfg = config::Config::load(&cli.config)?;
+    let cfg = config::Config::load(&cli.config.unwrap_or_else(|| ::setup::places::default_config("client.toml")))?;
     ctrlc::set_handler(|| {
         proto::close_all();
         std::process::exit(130);
@@ -126,6 +137,6 @@ fn run(cmd: Cmd, cfg: &config::Config) -> Result<()> {
             );
             Ok(())
         }
-        Cmd::Devices | Cmd::Setup { .. } => unreachable!(),
+        Cmd::Devices | Cmd::Setup { .. } | Cmd::Dirs | Cmd::Clean { .. } => unreachable!(),
     }
 }
