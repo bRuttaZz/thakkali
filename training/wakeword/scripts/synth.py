@@ -7,6 +7,7 @@ recording the phrase and settings of each. Runs resume: existing clips count tow
 import argparse
 import json
 import logging
+import os
 import random
 import sys
 from pathlib import Path
@@ -23,8 +24,8 @@ import generate_samples as psg  # noqa: E402
 
 logging.getLogger().setLevel(logging.WARNING)
 torch.set_num_threads(4)
-CLIPS = Path("data/clips")
-PHRASES = Path("phrases")
+CLIPS = Path(os.environ.get("WORD_DIR", "data")) / "clips"
+PHRASES = Path(os.environ.get("PHRASES", "phrases"))
 SR = 16000
 MAX_POSITIVE = 1.9
 

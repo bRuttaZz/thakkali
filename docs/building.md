@@ -18,7 +18,7 @@ scripts/dev cargo test --workspace       # unit tests
 Each binary has an interactive `setup` command. It asks:
 
 1. where to keep the files: `~/.config/thakkali` plus `~/.local/share/thakkali` for models (the default), or one working directory;
-2. a few settings (name, server address, token);
+2. a few settings (name, server address, token; on the server, CPU or CUDA for speech recognition);
 3. which model to use for each role.
 
 It then prints a **download plan**: the exact URL, size, licence and destination of every file. Nothing is downloaded until you confirm. After downloading, it writes the config and the default prompt and plugins. Existing files are only overwritten if you say so.
@@ -45,7 +45,7 @@ Without `-c` (or `THAKKALI_CONFIG` / `THAKKALI_SERVER_CONFIG`), each binary uses
 | STT | Parakeet TDT 0.6B v2 (English) or v3 (25 European languages); Zipformer small (light) | Parakeet v2 |
 | voice | 12 English Piper voices (US and British, female and male) | `en_US-ryan-high` (non-commercial dataset) |
 | LLM | Qwen3-4B-Instruct-2507 Q4_K_M or Q8_0; Qwen3-1.7B; Qwen3-8B; or bring your own endpoint | Qwen3-4B Q4_K_M |
-| wake word | hey_thakkali (built in), hey_jarvis, alexa, hey_mycroft, hey_rhasspy, or your own `.onnx` | hey_thakkali |
+| wake word | hey_thakkali or hey_tomato (both built in), hey_jarvis, alexa, hey_mycroft, hey_rhasspy, or your own `.onnx` | hey_thakkali |
 
 All model links, sizes and licences live in the registry **`config/catalog.toml`**, not in the code. Setup reads, in order:
 
@@ -70,21 +70,43 @@ These run headless, from WAV files: `thakkali listen --input in.wav --output out
 
 With real devices, run the client binary directly on the host (`target/release/thakkali listen`). It needs only `libasound`, which PipeWire and PulseAudio provide. `thakkali devices` lists the devices.
 
-## Jetson Orin Nano (GPU)
+## CUDA: Jetson Orin Nano and x86_64
 
-The Jetson needs JetPack 6 and Docker (or a native Rust toolchain).
-
-**1. Build `thakkalid`** against sherpa-onnx's Jetson GPU libraries, which bundle onnxruntime-gpu 1.18:
+Each release has a CUDA build of `thakkalid` for both. Unpack it and keep `lib/` next to the binary:
 
 ```sh
-V=2.0.3
-curl -sSL https://github.com/k2-fsa/sherpa-onnx/releases/download/v$V/sherpa-onnx-v$V-linux-aarch64-shared-gpu-onnxruntime-1.18.1-lib.tar.bz2 \
-  | tar -xj -C .cache
-export DEV_DOCKER_ARGS="-e SHERPA_ONNX_LIB_DIR=/work/.cache/sherpa-onnx-v$V-linux-aarch64-shared-gpu-onnxruntime-1.18.1-lib/lib"
-scripts/dev cargo build --release -p server --no-default-features --features shared
+tar -xzf thakkalid-<tag>-aarch64-linux-jetson.tar.gz   # x86_64: …-x86_64-linux-cuda12.tar.gz
+cd thakkalid-<tag>-aarch64-linux-jetson && ./thakkalid setup
 ```
 
-Run it with `LD_LIBRARY_PATH` pointing at that `lib` directory, and set `provider = "cuda"` in `[stt]` (and optionally in `[tts]`) of `config/server.toml`.
+**Requirements.** The archive holds sherpa-onnx and onnxruntime, not NVIDIA's libraries.
+
+| | Jetson (arm64) | x86_64 |
+|---|---|---|
+| system | JetPack 6.1 or newer 6.x (JetPack 6.0 has cuDNN 8) | glibc 2.35+, NVIDIA driver |
+| CUDA 12 | `libcublas.so.12` `libcublasLt.so.12` `libcudart.so.12` `libcufft.so.11` | `libcublas.so.12` `libcublasLt.so.12` `libcudart.so.12` `libcurand.so.10` |
+| cuDNN 9 | `libcudnn.so.9` | `libcudnn.so.9` |
+| bundled onnxruntime | 1.18.1 | 1.28.2 |
+
+On the Jetson, `sudo apt install nvidia-jetpack` installs them. Check what the loader can see:
+
+```sh
+ldconfig -p | grep -E 'libcudart.so.12|libcublas.so.12|libcublasLt.so.12|libcudnn.so.9|libcufft.so.11|libcurand.so.10'
+```
+
+**`LD_LIBRARY_PATH`** is not needed for the bundled libraries. Set it only if CUDA's own libraries are installed but missing from that list, e.g. `LD_LIBRARY_PATH=/usr/local/cuda/lib64`. A systemd unit does not see your shell's value, so use `Environment=LD_LIBRARY_PATH=…` there.
+
+**Turn it on** with `provider = "cuda"` in `[stt]` and/or `[tts]` of `config/server.toml`. If CUDA cannot be loaded, the log says `Failed to enable CUDA … Fallback to cpu` and it runs on the CPU. At start the server logs what it uses, e.g. `speech recognition on cuda; voice on cpu`; the LLM is a separate process and is not included.
+
+With `[tts] provider = "cuda"` the voice model sometimes fails on a sentence (`Reshape` error in the log). The server tries 3 times, then skips the sentence; this has not been seen with `provider = "cpu"`.
+
+> The x86_64 CUDA build has only been run without a GPU (CPU fallback). The Jetson archive has not been run yet.
+
+**1. Build it yourself** (on the same arch, in Docker). `scripts/build-cuda.sh` downloads the GPU libraries, checks their SHA-256, and builds `target/cuda/release/thakkalid` with the libraries beside it, so it runs from there. `scripts/package.sh <version> cuda` makes the archive.
+
+```sh
+scripts/build-cuda.sh
+```
 
 **2. llama.cpp with CUDA.** Build it natively, since it needs JetPack's CUDA toolkit:
 
@@ -95,11 +117,9 @@ cmake -B build -DGGML_CUDA=ON && cmake --build build -j6 --target llama-server
   --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99
 ```
 
-**3. Free memory for the models.** Run headless with `sudo systemctl set-default multi-user.target`. This frees about 1 GB of the shared 8 GB.
+**3. Free memory for the models.** On a Jetson, run headless with `sudo systemctl set-default multi-user.target`. This frees about 1 GB of the shared 8 GB.
 
 **4. Point the client at the Jetson.** Set `server = "ws://<jetson-ip>:7700"` in `config/client.toml`, or answer the server-address question in `thakkali setup`. Set the same `THAKKALI_SECRET` environment variable for the server, each client and the avatar, or `token` in both configs. `scripts/dev` passes `THAKKALI_SECRET` into the container.
-
-> The GPU steps above are written from the published artifacts but are **not yet tested on hardware**.
 
 ## Releases
 
@@ -107,7 +127,8 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`, which does the followin
 
 1. builds and tests both binaries in the build image, on GitHub's x86_64 and arm64 runners;
 2. packages each with `scripts/package.sh`;
-3. publishes a GitHub release with, per arch, `thakkali-<tag>-<arch>-linux.tar.gz` plus the standalone `thakkali-<tag>-<arch>-linux` and `thakkalid-<tag>-<arch>-linux`, each with a `.sha256`.
+3. builds `thakkalid` with CUDA for both architectures and packages it as `thakkalid-<tag>-aarch64-linux-jetson.tar.gz` and `thakkalid-<tag>-x86_64-linux-cuda12.tar.gz`;
+4. publishes a GitHub release with, per arch, `thakkali-<tag>-<arch>-linux.tar.gz` plus the standalone `thakkali-<tag>-<arch>-linux` and `thakkalid-<tag>-<arch>-linux`, and the CUDA archives, each with a `.sha256`.
 
 A tag with a hyphen (`v0.2.0-rc1`) becomes a pre-release.
 
@@ -115,15 +136,17 @@ A tag with a hyphen (`v0.2.0-rc1`) becomes a pre-release.
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-Each archive holds `thakkali`, `thakkalid`, the licence and the third-party notices. They are CPU builds, needing glibc 2.35+ (Ubuntu 22.04, JetPack 6, or newer). `thakkali` also needs ALSA's `libasound.so.2`, which desktops with PulseAudio or PipeWire already have. The Jetson GPU server is still built on the device, as shown above. Unpack the archive, or download a standalone binary and `chmod +x` it, then run `./thakkalid setup` or `./thakkali setup`.
+Each `thakkali-…` archive holds `thakkali`, `thakkalid`, the licence and the third-party notices. They are CPU builds, needing glibc 2.35+ (Ubuntu 22.04, JetPack 6, or newer). `thakkali` also needs ALSA's `libasound.so.2`, which desktops with PulseAudio or PipeWire already have. The CUDA archives hold only `thakkalid`; see [CUDA](#cuda-jetson-orin-nano-and-x86_64). Unpack the archive, or download a standalone binary and `chmod +x` it, then run `./thakkalid setup` or `./thakkali setup`.
 
 The arm64 job uses the `ubuntu-24.04-arm` runner. GitHub offers it free for public repositories; if your plan has no arm64 runners, delete that matrix entry.
 
 ## Your own name
 
-"Hey Thakkali" and openWakeWord's two feature models are built into `thakkali`, and `thakkali setup` writes them to `models/wakeword/`; the other pretrained wake words are downloaded.
+"Hey Thakkali" (the default), "Hey Tomato" and openWakeWord's two feature models are built into `thakkali`, and `thakkali setup` writes them all to `models/wakeword/`; the pretrained wake words are downloaded.
 
-1. Train an openWakeWord model for the name with [`training/wakeword`](../training/wakeword/README.md) (`make all install`; it is set up for "hey Thakkali"). Then choose "My own model" in `thakkali setup`, or set `wake.model` in `config/client.toml` (`make install` there also replaces the built-in copy at the next build) and tune `wake.threshold` and `wake.patience` (consecutive 80 ms frames over the threshold needed to wake; default 1). `thakkali detect clip.wav` prints a recording's best score and its longest run of frames over the threshold.
+To switch between the two, change the file name in `[wake] model` of `client.toml` to `hey_thakkali.onnx` or `hey_tomato.onnx` and restart `thakkali listen`; both use `threshold = 0.7` and `patience = 2`. "Hey Tomato" is less reliable so far: it woke on 55 of 64 synthetic clips (four voices) where "Hey Thakkali" woke on all 64, and it has not been trained on real recordings yet. A lower `threshold` or [your own recordings](../training/wakeword/README.md#another-wake-word) should help. If an older setup has no `hey_tomato.onnx`, run `thakkali setup` again and keep your config: it adds the missing files. The wake word does not change the companion's name, which is `name` in `server.toml`.
+
+1. Train an openWakeWord model for the name with [`training/wakeword`](../training/wakeword/README.md) (`make all install`; it is set up for "hey Thakkali", and `make NAME=hey_tomato` for "hey Tomato"). Then choose "My own model" in `thakkali setup`, or set `wake.model` in `config/client.toml` (`make install` there also replaces a built-in copy at the next build) and tune `wake.threshold` and `wake.patience` (consecutive 80 ms frames over the threshold needed to wake; default 1). `thakkali detect clip.wav` prints a recording's best score and its longest run of frames over the threshold.
 2. Set `name` in `config/server.toml` (`thakkalid setup` asks for it). The system prompt in `prompts/system.md` uses `{{name}}`, `{{date}}` and any key from `[vars]`.
 
 ## Licence

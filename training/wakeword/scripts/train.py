@@ -8,6 +8,7 @@ test:     recall / false accepts per source, false wakes per hour by patience, s
 import argparse
 import hashlib
 import logging
+import os
 import random
 from pathlib import Path
 
@@ -18,7 +19,9 @@ from openwakeword.train import Model
 from openwakeword.utils import compute_features_from_generator
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
-DATA, WORK, OUT = Path("data"), Path("data/work"), Path("out")
+DATA, OUT = Path("data"), Path("out")
+WORD = Path(os.environ.get("WORD_DIR", "data"))   # this wake word's clips, features and test files
+WORK = WORD / "work"
 CLIP = 32000                      # 2 s windows -> 16 feature frames, the input the client expects
 VALIDATION_HOURS = 11.3           # length of openWakeWord's validation_set_features.npy
 REPEAT = {"real": 20, "external": 5}   # recordings are few and precious: augment them many times
@@ -32,7 +35,7 @@ def is_test(path: Path) -> bool:
 
 def clips(kind):
     """{source: [wav, ...]} for data/clips/<kind>/<source>/."""
-    return {d.name: sorted(d.glob("*.wav")) for d in sorted((DATA / "clips" / kind).glob("*")) if d.is_dir()}
+    return {d.name: sorted(d.glob("*.wav")) for d in sorted((WORD / "clips" / kind).glob("*")) if d.is_dir()}
 
 
 def features(batch):
@@ -131,7 +134,7 @@ def test(name, threshold):
         hit = np.convolve(v.astype(int), np.ones(k, int), "valid") == k
         print(f"  patience {k}: {np.sum(np.diff(np.r_[0, hit.astype(int)]) == 1) / VALIDATION_HOURS:.2f}")
 
-    wavs = sorted((DATA / "test").glob("*.wav"))
+    wavs = sorted((WORD / "test").glob("*.wav"))
     if wavs:
         detector = Detector(wakeword_models=[str(OUT / f"{name}.onnx")], inference_framework="onnx")
         print("data/test/*.wav, max score (streaming, as the client runs it):")

@@ -3,7 +3,7 @@
 Two binaries talk over one WebSocket on the LAN.
 
 - **`thakkali`** is the client. It runs on the laptop (later Android): mic and speaker, echo cancellation, wake word, VAD, console UI, Lua plugins.
-- **`thakkalid`** is the server. It runs on the Jetson: STT, LLM orchestration, tools, TTS, Lua plugins.
+- **`thakkalid`** is the server. It runs on the Jetson (or any Linux machine): STT, LLM orchestration, tools, TTS, Lua plugins.
 
 The LLM runs as a separate `llama-server` process (llama.cpp, OpenAI-compatible HTTP). That keeps CUDA and model swaps out of our build, and any OpenAI-compatible endpoint works.
 
@@ -113,7 +113,7 @@ flowchart LR
 | server | per connection | read frames, manage turns |
 | server | per connection muse | idle thoughts, when `[thoughts]` is on |
 | server | per turn | STT → intents/LLM/tools |
-| server | per turn voice | TTS per sentence → audio frames |
+| server | per turn voice | TTS per sentence → audio frames; a failed sentence is tried 3 times, then skipped |
 
 Everything is blocking std I/O with channels. There is no async runtime.
 

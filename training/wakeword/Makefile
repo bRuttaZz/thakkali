@@ -20,12 +20,15 @@ SECS        ?= 3
 KIND        ?= positive
 OWN         ?= 1
 MEM         ?= 6g
-CLIPS       := data/clips
+# hey_thakkali uses data/ and phrases/ directly; any other NAME gets its own data/NAME and phrases/NAME
+WORD_DIR    := $(if $(filter hey_thakkali,$(NAME)),data,data/$(NAME))
+PHRASES     := $(if $(filter hey_thakkali,$(NAME)),phrases,phrases/$(NAME))
+CLIPS       := $(WORD_DIR)/clips
 
 USER_ID := $(shell id -u):$(shell id -g)
 TTY  := $(shell [ -t 0 ] && echo -it)
 RUN   = docker run --rm --init $(TTY) --memory $(MEM) --memory-swap $(MEM) -u $(USER_ID) \
-        -e HOME=/work/data/home -e HF_HOME=/work/data/hf -e PYTHONUNBUFFERED=1 -e PYTHONDONTWRITEBYTECODE=1 \
+        -e HOME=/work/data/home -e HF_HOME=/work/data/hf -e WORD_DIR=$(WORD_DIR) -e PHRASES=$(PHRASES) -e PYTHONUNBUFFERED=1 -e PYTHONDONTWRITEBYTECODE=1 \
         -v $(CURDIR):/work -w /work $(DOCKER_ARGS) $(IMAGE)
 PY    = $(RUN) python -I
 
@@ -55,10 +58,10 @@ import: image    ## cut audio in data/inbox/{positive,negative}/ into one clip p
 	$(PY) scripts/clips.py import
 
 record:          ## record N takes of the wake word into data/unchecked/positive/ (check them, then `make import`)
-	MIC=$(MIC) SECS=$(SECS) scripts/record.sh positive $(N)
+	WORD_DIR=$(WORD_DIR) WAKE="$(subst _, ,$(NAME))" MIC=$(MIC) SECS=$(SECS) scripts/record.sh positive $(N)
 
 record-negative: ## record N takes of near misses into data/unchecked/negative/ ("thakkali" alone, names, chatter)
-	MIC=$(MIC) SECS=$(SECS) scripts/record.sh negative $(N)
+	WORD_DIR=$(WORD_DIR) WAKE="$(subst _, ,$(NAME))" MIC=$(MIC) SECS=$(SECS) scripts/record.sh negative $(N)
 
 split: DOCKER_ARGS += -v "$$(realpath "$(FILE)")":/in/recording:ro
 split: image     ## cut a long recording FILE=... into takes in data/unchecked/KIND/ (KIND=negative; OWN=0 if not your voice)
@@ -91,7 +94,7 @@ clean-synth:     ## delete synthetic clips (keeps recordings and imports)
 	rm -rf $(CLIPS)/*/piper_*
 
 clean-features:  ## delete computed features (forces `make features`)
-	rm -rf data/work
+	rm -rf $(WORD_DIR)/work
 
 clean:           ## delete everything except recordings, imports and downloads
-	rm -rf data/work out $(CLIPS)/*/piper_*
+	rm -rf $(WORD_DIR)/work out/$(NAME).onnx $(CLIPS)/*/piper_*

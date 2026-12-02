@@ -81,6 +81,24 @@ The noisy held-out recall is deliberately harsh (backgrounds down to −10 dB SN
 | wakes on its own (TV, conversation) | `patience = 3`, or `threshold = 0.8` |
 | misses you | `threshold = 0.5`; better, record yourself and retrain |
 
+## Another wake word
+
+`NAME` picks the wake word. `hey_thakkali` uses `phrases/` and `data/` directly; any other name has its own `phrases/NAME/`, `data/NAME/` (clips, features, recordings, test files) and `out/NAME.onnx`, and shares the downloads.
+
+```sh
+make NAME=hey_tomato synth prune features train test install
+```
+
+In IPA lines for the English voice, use only sounds it knows: it drops `ʈ` and a plain `o`. `thakkalid transcribe clip.wav` is a quick check.
+
+Results for `hey_tomato` (2026-12-03; 20k + 3k synthetic positives, no real voices saying it yet), at threshold 0.7:
+
+| check | result |
+|---|---|
+| unseen voices (kusal, hfc_female, ryan, bryce) through the client, patience 2 | 11 of 12 wake; 0 of 20 near misses do ("tomato", "hey potato", "hey Thakkali"…) |
+| held-out noisy clips | recall 58.8%, false accepts 2.0% |
+| 11.3 h of speech, music and noise | false wakes per hour: 5.3 (patience 1), **0.88 (patience 2)**, 0.18 (patience 3) |
+
 ## Retraining later
 
 ```sh

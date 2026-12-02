@@ -1,0 +1,28 @@
+# "hey tomato" for the English multi-speaker voice. Same syntax as ../positive_en.txt.
+# Repeat a line to weight it. American -MAY-, British -MAH-, and fuller Indian first vowels. No ʈ or pure o: this
+# voice never learned them and drops them.
+/hˈeɪ təmˈeɪɾoʊ/
+/hˈeɪ təmˈeɪɾoʊ/
+/hˈeɪ təmˈeɪɾoʊ/
+/hˈeɪ təmˈeɪtoʊ/
+/hˈeɪ təmˈeɪtoʊ/
+/hˈeɪ təmˈɑːtoʊ/
+/hˈeɪ təmˈɑːtoʊ/
+/hˈeɪ təmˈɑːtəʊ/
+/hˈeɪ təmˈɑːɾoʊ/
+/hˈe təmˈeɪɾoʊ/
+/hˈe təmˈɑːtoʊ/
+/hˈeɪ tʊmˈɑːtoʊ/
+/hˈeɪ, təmˈeɪɾoʊ/
+/hˈeɪ, təmˈɑːtoʊ/
+hey tomato
+hey tomato
+hey tomato
+hey, tomato
+hey tomato!
+/hˈeɪ toʊmˈɑːtoʊ/
+/hˈeɪ toʊmˈeɪtoʊ/
+/hˈeɪ tɔmˈɑːtoʊ/
+/hˈeɪ tɑmˈɑːtoʊ/
+/hˈeɪ tʌmˈɑːtoʊ/
+/hˈe təmˈɑːtəʊ/

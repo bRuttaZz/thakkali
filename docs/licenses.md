@@ -43,8 +43,8 @@ These are compiled or statically linked into the binaries; they are not Rust cra
 |---|---|---|---|
 | espeak-ng (+ `espeak-ng-data`, ucd-tools) | `thakkalid` | GPL-3.0-or-later | via `piper-phonemize`; phonemizer for Piper voices |
 | piper-phonemize | `thakkalid` | GPL-3.0-or-later | |
-| sherpa-onnx | `thakkalid` | Apache-2.0 | STT/TTS runtime (prebuilt static libraries) |
-| ONNX Runtime | `thakkalid` | MIT | bundled in sherpa-onnx |
+| sherpa-onnx | `thakkalid` | Apache-2.0 | STT/TTS runtime (prebuilt; static, shared in the CUDA archives) |
+| ONNX Runtime | `thakkalid` | MIT | bundled in sherpa-onnx; the CUDA archives add its CUDA provider, which loads NVIDIA's own libraries from the system (not included) |
 | kaldi-native-fbank, kaldi-decoder, kaldi-native-io, kaldifst/OpenFst, ssentencepiece | `thakkalid` | Apache-2.0 | bundled in sherpa-onnx |
 | kissfft | `thakkalid` | BSD-3-Clause | bundled in sherpa-onnx |
 | utf8proc | `thakkalid` | MIT | bundled in sherpa-onnx |
@@ -57,7 +57,7 @@ Apache-2.0 and BSD/MIT code can be combined with GPL-3.0 code. Their notices mus
 
 ## Rust crates
 
-All 319 crates compiled into the binaries are listed with versions in [third-party.md](third-party.md). Regenerate the list with `scripts/dev scripts/licenses.sh`. All of these licences are GPL-3.0 compatible:
+All 321 crates compiled into the binaries are listed with versions in [third-party.md](third-party.md). Regenerate the list with `scripts/dev scripts/licenses.sh`. All of these licences are GPL-3.0 compatible:
 
 - **Permissive.** MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, 0BSD, Unlicense, CC0, BlueOak, Unicode-3.0 (ICU data), and CDLA-Permissive-2.0 (the `webpki-roots` CA list). These require keeping copyright and licence notices; Apache-2.0 additionally requires keeping NOTICE files and marking changes.
 - **MPL-2.0** (`cssparser`, `selectors`, used by the HTML helper). This is a file-level copyleft: changes to those files stay MPL-2.0. MPL-2.0 is explicitly compatible with GPL-3.0.
@@ -65,7 +65,7 @@ All 319 crates compiled into the binaries are listed with versions in [third-par
 
 ## Models
 
-**Models are not covered by this repository's licence.** `thakkalid setup` and `thakkali setup` download them from their publishers, using the links in `config/catalog.toml`, after showing each URL and licence, and only once you confirm. The exceptions are the two openWakeWord feature models and `hey_thakkali`, which are kept in `models/wakeword`, built into the `thakkali` binary, and written out by `thakkali setup`. Your use of a model is governed by that model's terms.
+**Models are not covered by this repository's licence.** `thakkalid setup` and `thakkali setup` download them from their publishers, using the links in `config/catalog.toml`, after showing each URL and licence, and only once you confirm. The exceptions are the two openWakeWord feature models, `hey_thakkali` and `hey_tomato`, which are kept in `models/wakeword`, built into the `thakkali` binary, and written out by `thakkali setup`. Your use of a model is governed by that model's terms.
 
 | model | used for | licence | key obligations |
 |---|---|---|---|
@@ -76,7 +76,7 @@ All 319 crates compiled into the binaries are listed with versions in [third-par
 | Qwen3-4B-Instruct-2507, Qwen3-1.7B, Qwen3-8B (Alibaba Qwen, GGUF by unsloth) | LLM | Apache-2.0 | keep licence and notices |
 | openWakeWord `melspectrogram`, `embedding_model` (v0.5.1, built in) | wake word features | Apache-2.0 | keep notices |
 | openWakeWord pretrained wake words (hey_jarvis, alexa, hey_mycroft, hey_rhasspy) | wake word | CC BY-NC-SA 4.0 | non-commercial only, credit, share-alike |
-| hey_thakkali (trained here, [training/wakeword](../training/wakeword/README.md); built in) | wake word | trained on research data (ACAV100M, AudioSet); the first model also on CC BY-NC MMS-TTS clips | personal, non-commercial |
+| hey_thakkali, hey_tomato (trained here, [training/wakeword](../training/wakeword/README.md); built in) | wake word | trained on research data (ACAV100M, AudioSet); the first hey_thakkali also on CC BY-NC MMS-TTS clips | personal, non-commercial |
 
 Dataset licences of the Piper voices offered in setup:
 

@@ -7,14 +7,18 @@ use std::path::{Path, PathBuf};
 
 const WAKE_DIR: &str = "models/wakeword";
 
-// Shipped inside the binary and written out by setup: openWakeWord's feature models and our wake word.
+// Shipped inside the binary and written out by setup: openWakeWord's feature models and our wake words.
 type Model = (&'static str, &'static [u8]);
 const MEL: Model = ("melspectrogram.onnx", include_bytes!("../../../models/wakeword/melspectrogram.onnx"));
 const EMBEDDING: Model = ("embedding_model.onnx", include_bytes!("../../../models/wakeword/embedding_model.onnx"));
-const HEY_THAKKALI: Model = ("hey_thakkali.onnx", include_bytes!("../../../models/wakeword/hey_thakkali.onnx"));
+/// Label and model of each built-in wake word; the first is the default. All are written out, to switch between.
+const WAKE_WORDS: [(&str, Model); 2] = [
+    ("\"Hey Thakkali\"", ("hey_thakkali.onnx", include_bytes!("../../../models/wakeword/hey_thakkali.onnx"))),
+    ("\"Hey Tomato\"", ("hey_tomato.onnx", include_bytes!("../../../models/wakeword/hey_tomato.onnx"))),
+];
 
 enum Wake {
-    BuiltIn,
+    BuiltIn(&'static str),
     Pretrained(Entry),
     Custom,
 }
@@ -43,15 +47,15 @@ pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<
 
     ui.heading("Wake word");
     let (cat, catalog_text) = Catalog::load(catalog.as_deref(), &dir.join(layout.config(setup::catalog::FILE)))?;
-    let mut choices = vec![Choice { label: "\"Hey Thakkali\"".into(), detail: "built in · personal, non-commercial".into(), value: Wake::BuiltIn }];
+    let mut choices: Vec<_> = WAKE_WORDS
+        .iter()
+        .map(|(label, model)| Choice { label: label.to_string(), detail: "built in · personal, non-commercial".into(), value: Wake::BuiltIn(model.0) })
+        .collect();
     choices.extend(cat.wake.models.iter().map(|e| e.choice()).map(|c| Choice { label: c.label, detail: c.detail, value: Wake::Pretrained(c.value) }));
     choices.push(Choice { label: "My own model".into(), detail: "an openWakeWord .onnx trained for your companion's name".into(), value: Wake::Custom });
     let wake = ui.choose("Wake word", choices)?;
     let wake_file = match &wake {
-        Wake::BuiltIn => {
-            unpack(data, HEY_THAKKALI)?;
-            HEY_THAKKALI.0.to_string()
-        }
+        Wake::BuiltIn(file) => file.to_string(),
         Wake::Pretrained(e) if !ui.fetch(data, &[e.asset("wakeword")])? => {
             eprintln!("Nothing downloaded; setup stopped.");
             return Ok(());
@@ -67,11 +71,11 @@ pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<
             name
         }
     };
-    for model in [MEL, EMBEDDING] {
+    for model in [MEL, EMBEDDING].into_iter().chain(WAKE_WORDS.map(|(_, model)| model)) {
         unpack(data, model)?;
     }
-    // hey_thakkali was tuned on real recordings; the others start from openWakeWord's defaults
-    let (threshold, patience) = if matches!(wake, Wake::BuiltIn) { (0.7, 2) } else { (0.5, 1) };
+    // hey_thakkali was tuned on real recordings, hey_tomato tested on synthetic ones; the others start from openWakeWord's defaults
+    let (threshold, patience) = if matches!(wake, Wake::BuiltIn(_)) { (0.7, 2) } else { (0.5, 1) };
     let wake_path = |name: &str| layout.rel(&data.join(WAKE_DIR).join(name));
 
     let config = format!(
@@ -83,7 +87,7 @@ plugins = "{up}plugins/client"
 [wake]
 melspectrogram = "{mel}"
 embedding = "{emb}"
-model = "{model}"
+model = "{model}"   # built in: hey_thakkali.onnx or hey_tomato.onnx, both with threshold 0.7 and patience 2
 threshold = {threshold}   # tune with `thakkali detect <recording.wav>`
 patience = {patience}      # consecutive 80 ms frames over the threshold needed to wake
 near = 0.4        # a score this high while idle emits near_wake (avatar peeks); 0 = off

@@ -8,6 +8,7 @@ split:  split <file> <kind> <name> [prefix]: the same cutting for one long recor
 prune:  moves clips that are silent or steady noise (hiss, hum) to data/rejected/<kind>/<source>/
         (move them back to restore them).
 stats:  clips per kind and source."""
+import os
 import shutil
 import subprocess
 import sys
@@ -16,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-DATA = Path("data")
+DATA = Path(os.environ.get("WORD_DIR", "data"))
 SR, FRAME = 16000, 480            # 30 ms frames
 GAP = {"positive": 17, "negative": 10}   # 30 ms frames of quiet that end a take (0.5 s keeps "hey … thakkali" whole)
 MARGIN = 5                        # 150 ms kept around each take
@@ -112,7 +113,7 @@ def split(path, kind, name, prefix=""):
     for suffix, u in clips:
         sf.write(out / f"{stem}{suffix}.wav", u, SR, subtype="PCM_16")
     print(f"{len(clips)} clips from {name} ({clock(len(pcm) / SR)}) in {out}/" + (f"; skipped {note}" if note else ""))
-    print(f"Listen, delete the bad ones, move the good ones to data/inbox/{kind}/, then: make import")
+    print(f"Listen, delete the bad ones, move the good ones to {DATA}/inbox/{kind}/, then: make import")
 
 
 def silent_or_noise(pcm, spread=MIN_SPREAD):
@@ -133,7 +134,7 @@ def prune():
                     dest.mkdir(parents=True, exist_ok=True)
                     shutil.move(w, dest / w.name)
                     moved += 1
-            print(f"{kind}/{d.name}: moved {moved} silent or noise-only clips to data/rejected/")
+            print(f"{kind}/{d.name}: moved {moved} silent or noise-only clips to {DATA}/rejected/")
 
 
 def stats():
