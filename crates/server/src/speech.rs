@@ -9,8 +9,21 @@ use sherpa_onnx::{
 use std::path::Path;
 use std::sync::Mutex;
 
+/// A run can fail on a bad random duration (seen with CUDA; likely NaN); a retry draws new ones.
+const TTS_TRIES: usize = 3;
+
 fn s(p: &Path) -> Option<String> {
     Some(p.to_string_lossy().into_owned())
+}
+
+/// Where a loaded model with this `provider` runs. sherpa-onnx does not say, and falls back to the CPU;
+/// onnxruntime's CUDA library is only mapped into the process if it loaded.
+pub fn device(provider: &str) -> String {
+    let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
+    match provider {
+        "cuda" if !maps.contains("libonnxruntime_providers_cuda.so") => "cpu (cuda is set but did not load, see docs/building.md)".into(),
+        p => p.into(),
+    }
 }
 
 /// The espeak-ng voice from a Piper model's `<model>.onnx.json`, defaulting to US English.
@@ -86,9 +99,12 @@ impl Tts {
             return Vec::new();
         }
         let cfg = GenerationConfig { phoneme_codepoints: Some(phonemes), ..self.gen_cfg.clone() };
-        self.tts
-            .generate_with_config("", &cfg, None::<fn(&[f32], f32) -> bool>)
+        (0..TTS_TRIES)
+            .find_map(|_| self.tts.generate_with_config("", &cfg, None::<fn(&[f32], f32) -> bool>))
             .map(|a| a.samples().to_vec())
-            .unwrap_or_default()
+            .unwrap_or_else(|| {
+                eprintln!("tts: skipped {text:?}");
+                Vec::new()
+            })
     }
 }

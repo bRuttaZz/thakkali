@@ -19,6 +19,11 @@ $B/thakkalid say "Hey Thakkali." -o $T/wake.wav 2>/dev/null
 $B/thakkalid say "Good morning, how are you doing today?" -o $T/nowake.wav 2>/dev/null
 awk "BEGIN{exit !($(score $T/wake.wav) >= 0.5)}" && ok "wake word detected" || fail "wake word detected" /dev/null
 awk "BEGIN{exit !($(score $T/nowake.wav) < 0.5)}" && ok "no false wake" || fail "no false wake" /dev/null
+# some renderings score low, so best of six
+$B/thakkalid say "Hey tomato." "Hey tomato!" "Hey tomato." "Hey tomato!" "Hey tomato." "Hey tomato!" --gap 1 -o $T/tomato.wav 2>/dev/null
+sed 's/hey_thakkali\.onnx"/hey_tomato.onnx"/' $T/wd/config/client.toml > $T/wd/config/tomato.toml
+S=$($B/thakkali -c $T/wd/config/tomato.toml detect $T/tomato.wav | awk '{print $3}')
+awk "BEGIN{exit !($S >= 0.5)}" && ok "second built-in wake word detected" || fail "second built-in wake word detected" /dev/null
 
 $B/thakkali ask "what time is it" > $T/ask-time.txt 2>&1
 expect $T/ask-time.txt "get_time" "intent fast path"

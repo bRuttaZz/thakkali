@@ -14,10 +14,10 @@ pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<
     let user = ui.input("What should it call you?", "friend")?;
     let token = ui.input("Shared token clients must send (empty = none)", "")?;
     let provider = ui.choose(
-        "Run speech models on",
+        "Run speech recognition on (the voice runs on the CPU; change it in [tts])",
         vec![
             Choice { label: "cpu".into(), detail: "works everywhere".into(), value: "cpu" },
-            Choice { label: "cuda".into(), detail: "Jetson / NVIDIA GPU (needs a GPU build, see docs/building.md)".into(), value: "cuda" },
+            Choice { label: "cuda".into(), detail: "Jetson / NVIDIA GPU (needs the CUDA build, see docs/building.md)".into(), value: "cuda" },
         ],
     )?;
 
@@ -85,7 +85,7 @@ encoder = "{enc}"
 decoder = "{dec}"
 joiner = "{join}"
 tokens = "{stt_tokens}"
-provider = "{provider}"
+provider = "{provider}"   # or "cuda" (CUDA build only)
 threads = 4
 
 [tts]
@@ -93,7 +93,7 @@ model = "{voice_model}"
 tokens = "{voice_tokens}"
 voice = ""   # espeak-ng voice; empty = read from the model's .onnx.json
 speaker = 0  # for multi-speaker voices
-provider = "cpu"
+provider = "cpu"   # or "cuda" (CUDA build only); some sentences may fail there and be skipped
 threads = 2
 speed = 1.0
 

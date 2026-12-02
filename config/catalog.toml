@@ -140,7 +140,7 @@ license = "Apache-2.0"
 thinking = true
 
 # Pretrained openWakeWord wake words offered by `thakkali setup`. The shared feature models
-# (melspectrogram, embedding) and "Hey Thakkali" are built into thakkali, and setup writes them out.
+# (melspectrogram, embedding) and "Hey Thakkali" / "Hey Tomato" are built into thakkali, and setup writes them out.
 [[wake.models]]
 label = "\"Hey Jarvis\""
 url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.onnx"
