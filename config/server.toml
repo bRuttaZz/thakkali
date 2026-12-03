@@ -32,11 +32,11 @@ provider = "cpu"   # or "cuda" (CUDA build only, see docs/building.md)
 threads = 4
 
 [tts]
-model = "../models/tts/vits-piper-en_US-ryan-high/en_US-ryan-high.onnx"
-tokens = "../models/tts/vits-piper-en_US-ryan-high/tokens.txt"
+model = "../models/tts/vits-piper-en_US-ryan-medium/en_US-ryan-medium.onnx"
+tokens = "../models/tts/vits-piper-en_US-ryan-medium/tokens.txt"
 
 voice = ""   # espeak-ng voice; empty = read from the model's .onnx.json
-provider = "cpu"   # or "cuda" (CUDA build only); some sentences may fail there and be skipped
+provider = "cpu"   # "cuda" (CUDA build only) can crash the server, see docs/building.md
 threads = 2
 speed = 1.0
 

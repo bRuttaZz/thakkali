@@ -11,6 +11,7 @@ use script::{Plugins, speak_of};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
+use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -23,6 +24,7 @@ const MAX_UTTERANCE: usize = proto::MIC_RATE as usize * 30;
 const REMOTE_TOOL_TIMEOUT: Duration = Duration::from_secs(20);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const KEEP_THOUGHTS: usize = 5;
+const HEALTH: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}";
 
 pub struct Engines {
     pub cfg: Config,
@@ -71,7 +73,22 @@ enum Input {
     Audio(Vec<i16>),
 }
 
+/// Answers `GET /health` on the WebSocket port. Models load before the server listens, so up means ready.
+fn health(mut stream: &TcpStream) -> std::io::Result<bool> {
+    let mut head = [0; 1024];
+    let n = stream.peek(&mut head)?;
+    let asked = head[..n].starts_with(b"GET /health ");
+    if asked {
+        stream.read(&mut head)?; // closing with the request unread would reset the connection
+        stream.write_all(HEALTH)?;
+    }
+    Ok(asked)
+}
+
 pub fn handle(stream: TcpStream, eng: Arc<Engines>, id: u64) -> Result<()> {
+    if health(&stream)? {
+        return Ok(());
+    }
     let Link { tx, rx } = proto::accept(stream)?;
     let Ok(Frame::Msg(Msg::Hello { version, token, client, tools })) = rx.recv_timeout(HELLO_TIMEOUT) else {
         bail!("expected hello");
@@ -384,6 +401,29 @@ impl Voice {
         self.tx.take();
         if let Some(w) = self.worker.take() {
             let _ = w.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn answers_health() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        for (request, ok) in [("GET /health HTTP/1.1\r\n\r\n", true), ("GET / HTTP/1.1\r\n\r\n", false)] {
+            let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            client.write_all(request.as_bytes()).unwrap();
+            let server = listener.accept().unwrap().0;
+            assert_eq!(health(&server).unwrap(), ok);
+            if ok {
+                drop(server);
+                let mut reply = String::new();
+                client.read_to_string(&mut reply).unwrap();
+                assert!(reply.starts_with("HTTP/1.1 200 OK") && reply.ends_with("{\"status\":\"ok\"}"), "{reply}");
+            }
         }
     }
 }

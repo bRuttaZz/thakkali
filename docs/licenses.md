@@ -88,7 +88,7 @@ Dataset licences of the Piper voices offered in setup:
 | en_GB-northern_english_male-medium | CC BY-SA | yes, with credit and share-alike |
 | en_US-lessac-medium | Blizzard Challenge 2013 Lessac licence | check the licence; research use |
 | en_US-kusal-medium | not stated (model card points to Mycroft's mimic2; fine-tuned from lessac) | unclear; treat as personal use |
-| en_US-hfc_female/hfc_male-medium, en_US-ryan-high | CC BY-NC-SA 4.0 | no |
+| en_US-hfc_female/hfc_male-medium, en_US-ryan-medium | CC BY-NC-SA 4.0 | no |
 
 **Choosing models.** For personal use, any of these is fine. To use the companion commercially, avoid the NC voices and the pretrained wake words: train your own wake word model, and pick a CC0, public-domain or CC BY voice.
 

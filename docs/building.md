@@ -43,7 +43,7 @@ Without `-c` (or `THAKKALI_CONFIG` / `THAKKALI_SERVER_CONFIG`), each binary uses
 | role | choices in setup | default |
 |---|---|---|
 | STT | Parakeet TDT 0.6B v2 (English) or v3 (25 European languages); Zipformer small (light) | Parakeet v2 |
-| voice | 12 English Piper voices (US and British, female and male) | `en_US-ryan-high` (non-commercial dataset) |
+| voice | 12 English Piper voices (US and British, female and male) | `en_US-ryan-medium` (non-commercial dataset) |
 | LLM | Qwen3-4B-Instruct-2507 Q4_K_M or Q8_0; Qwen3-1.7B; Qwen3-8B; or bring your own endpoint | Qwen3-4B Q4_K_M |
 | wake word | hey_thakkali or hey_tomato (both built in), hey_jarvis, alexa, hey_mycroft, hey_rhasspy, or your own `.onnx` | hey_thakkali |
 
@@ -98,7 +98,7 @@ ldconfig -p | grep -E 'libcudart.so.12|libcublas.so.12|libcublasLt.so.12|libcudn
 
 **Turn it on** with `provider = "cuda"` in `[stt]` and/or `[tts]` of `config/server.toml`. If CUDA cannot be loaded, the log says `Failed to enable CUDA … Fallback to cpu` and it runs on the CPU. At start the server logs what it uses, e.g. `speech recognition on cuda; voice on cpu`; the LLM is a separate process and is not included.
 
-With `[tts] provider = "cuda"` the voice model sometimes fails on a sentence (`Reshape` error in the log). The server tries 3 times, then skips the sentence; this has not been seen with `provider = "cpu"`.
+Keep `[tts] provider = "cpu"` for now. On a Jetson Orin Nano the CUDA voice failed within minutes of use. A `Reshape` error is caught (3 tries, then the sentence is skipped), but one like `cudaErrorIllegalAddress` ends the server. Neither has been seen on the CPU.
 
 > The x86_64 CUDA build has only been run without a GPU (CPU fallback). The Jetson archive has not been run yet.
 
@@ -114,12 +114,52 @@ scripts/build-cuda.sh
 git clone https://github.com/ggml-org/llama.cpp && cd llama.cpp
 cmake -B build -DGGML_CUDA=ON && cmake --build build -j6 --target llama-server
 ./build/bin/llama-server -m ../models/llm/Qwen3-4B-Instruct-2507-Q4_K_M.gguf \
-  --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99
+  --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99 -fa on -ctk q8_0 -ctv q8_0
 ```
 
-**3. Free memory for the models.** On a Jetson, run headless with `sudo systemctl set-default multi-user.target`. This frees about 1 GB of the shared 8 GB.
+**3. Free memory for the models.** On a Jetson, run headless with `sudo systemctl set-default multi-user.target`. This frees about 1 GB of the shared 8 GB. `-ctk q8_0 -ctv q8_0` (with `-fa on`) halves llama-server's context cache, from 1152 to about 610 MB for Qwen3-4B at `-c 8192`, with no change we could hear in the answers. Keep `-c 8192`: a turn that searches the web and reads two pages, after a few long replies, needs about 6000 tokens, and a turn that does not fit fails.
 
 **4. Point the client at the Jetson.** Set `server = "ws://<jetson-ip>:7700"` in `config/client.toml`, or answer the server-address question in `thakkali setup`. Set the same `THAKKALI_SECRET` environment variable for the server, each client and the avatar, or `token` in both configs. `scripts/dev` passes `THAKKALI_SECRET` into the container.
+
+**5. Start at boot.** Two system units; replace `you` and the paths with yours. `thakkalid` waits for the network and llama-server, and `Type=idle` holds it until the rest of the boot has started, so its model loading does not slow the boot. It does not need llama-server to be ready: the LLM is first called on a turn.
+
+```ini
+# /etc/systemd/system/llama.service
+[Unit]
+Description=llama.cpp server for Thakkali
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=you
+ExecStart=/home/you/llama.cpp/build/bin/llama-server -m /home/you/thakkali/models/llm/Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99 -fa on -ctk q8_0 -ctv q8_0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```ini
+# /etc/systemd/system/thakkalid.service
+[Unit]
+Description=Thakkali voice companion server
+Wants=network-online.target llama.service
+After=network-online.target llama.service
+
+[Service]
+Type=idle
+User=you
+EnvironmentFile=-/etc/thakkali.env
+ExecStart=/home/you/thakkali/thakkalid serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`User=` makes `thakkalid` find `~/.config/thakkali/server.toml`; add `--config <file>` to use another. Put `THAKKALI_SECRET=…` in `/etc/thakkali.env` (`chmod 600`). Then `sudo systemctl daemon-reload && sudo systemctl enable --now llama thakkalid`, and check with `curl http://127.0.0.1:7700/health` and `journalctl -u thakkalid -b`.
 
 ## Releases
 

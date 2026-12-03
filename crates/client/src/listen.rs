@@ -70,7 +70,7 @@ enum State {
 
 pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
     let mut s = Session::connect(cfg, io.player.clone(), io.play_rate)?;
-    let aec = Aec::new(&cfg.audio)?;
+    let mut aec = Aec::new(&cfg.audio)?;
     let mut wake = WakeWord::new(&cfg.wake.melspectrogram, &cfg.wake.embedding, &cfg.wake.model)?;
     let mut vad = earshot::Detector::default();
     let (mut cap_rs, mut ren_rs) = (Resampler::new(io.capture_rate, RATE), Resampler::new(io.play_rate, RATE));
@@ -161,7 +161,7 @@ pub fn run(cfg: &Config, io: AudioIo, verbose: bool) -> Result<()> {
                 }
             }
             let woken = matches!(&state, State::Listening(u) if !u.follow_up);
-            if score.is_some() && above >= cfg.wake.patience && refractory == 0 && !woken {
+            if score.is_some() && above >= cfg.wake.patience && refractory == 0 && !woken && !aec.own_voice() {
                 refractory = REFRACTORY_FRAMES;
                 above = 0;
                 uplink.clear();

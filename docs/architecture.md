@@ -65,11 +65,11 @@ sequenceDiagram
   C->>U: plays reply
 ```
 
-The first sentence is synthesised while the LLM is still writing the rest, so time to first audio is STT + LLM time to first sentence + one sentence of TTS.
+The first sentence is synthesised while the LLM is still writing the rest, so time to first audio is STT + LLM time to first sentence + one sentence of TTS. A sentence over 120 characters is cut at the last comma (or else space) that fits: long pieces take more memory and time, and some voices garble them (`ryan-medium` from about 160).
 
 ## Barge-in
 
-The wake word keeps running while the reply plays. The echo canceller removes the client's own voice from the mic, using the samples the speaker actually played as its reference. When the VAD hears the user over the reply, playback is ducked (`audio.duck`). If the wake word fires:
+The wake word keeps running while the reply plays. The echo canceller removes the client's own voice from the mic, using the samples the speaker actually played as its reference. When the VAD hears the user over the reply, playback is ducked (`audio.duck`). While the canceller removes nearly all of the sound, the mic hears only the client's own voice, and the wake word is ignored: what is left of the reply can sound like it. If the wake word fires:
 
 1. The client sends `cancel`, clears its playback queue and starts a new turn.
 2. The server stops LLM generation and TTS for the old turn.

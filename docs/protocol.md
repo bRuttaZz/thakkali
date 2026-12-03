@@ -2,6 +2,8 @@
 
 Each client opens one **WebSocket** to the server, by default `ws://<server>:7700/`. Any path is accepted.
 
+A plain `GET /health` on the same port answers `200 {"status":"ok"}` without a token, for monitoring: `curl http://<server>:7700/health`. The models load before the server listens, so an answer means it is ready.
+
 | WebSocket frame | carries |
 |---|---|
 | text | one JSON message (below) |

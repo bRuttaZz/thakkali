@@ -93,7 +93,7 @@ model = "{voice_model}"
 tokens = "{voice_tokens}"
 voice = ""   # espeak-ng voice; empty = read from the model's .onnx.json
 speaker = 0  # for multi-speaker voices
-provider = "cpu"   # or "cuda" (CUDA build only); some sentences may fail there and be skipped
+provider = "cpu"   # "cuda" (CUDA build only) can crash the server, see docs/building.md
 threads = 2
 speed = 1.0
 

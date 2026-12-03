@@ -60,8 +60,22 @@ impl Framer {
     }
 }
 
+/// Weight of a new 10 ms frame in the smoothed energies (about 0.3 s).
+const SMOOTH: f32 = 0.03;
+/// With less than this share of the energy left after echo cancellation, the microphone hears only our own voice.
+const OWN_VOICE: f32 = 0.05;
+
 /// Echo cancellation, noise suppression and gain control on 10 ms frames at 16 kHz.
-pub struct Aec(Processor);
+pub struct Aec {
+    apm: Processor,
+    before: f32,
+    after: f32,
+}
+
+/// Energy of the sample differences, so that DC and hum do not count.
+fn energy(frame: &[f32]) -> f32 {
+    frame.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum()
+}
 
 impl Aec {
     pub fn new(c: &config::Audio) -> Result<Self> {
@@ -75,17 +89,24 @@ impl Aec {
             high_pass_filter: Some(Default::default()),
             ..Default::default()
         });
-        Ok(Self(p))
+        Ok(Self { apm: p, before: 0.0, after: 0.0 })
     }
 
     /// Feed audio that was just played on the speaker.
     pub fn render(&self, frame: &mut [f32]) {
-        let _ = self.0.process_render_frame([frame]);
+        let _ = self.apm.process_render_frame([frame]);
     }
 
     /// Clean a microphone frame in place.
-    pub fn capture(&self, frame: &mut [f32]) {
-        let _ = self.0.process_capture_frame([frame]);
+    pub fn capture(&mut self, frame: &mut [f32]) {
+        self.before += SMOOTH * (energy(frame) - self.before);
+        let _ = self.apm.process_capture_frame([&mut *frame]);
+        self.after += SMOOTH * (energy(frame) - self.after);
+    }
+
+    /// Whether the microphone hears only our own voice. Its remains can sound like the wake word.
+    pub fn own_voice(&self) -> bool {
+        self.after < OWN_VOICE * self.before
     }
 }
 
@@ -112,7 +133,7 @@ mod tests {
     #[test]
     fn cancels_echo() {
         let cfg = config::Audio { noise_suppression: false, gain_control: false, ..Default::default() };
-        let aec = Aec::new(&cfg).unwrap();
+        let mut aec = Aec::new(&cfg).unwrap();
         let mut seed = 1u32;
         let mut noise = || {
             seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
@@ -142,5 +163,11 @@ mod tests {
         let rms = |s: &[f32]| (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt();
         let erle = 20.0 * (rms(&before) / rms(&after).max(1e-9)).log10();
         assert!(erle > 25.0, "echo return loss enhancement only {erle:.1} dB");
+        assert!(aec.own_voice());
+        for chunk in far[..RATE as usize / 2].chunks(FRAME) {
+            aec.render(&mut chunk.to_vec());
+            aec.capture(&mut (0..FRAME).map(|_| 0.3 * noise()).collect::<Vec<_>>());
+        }
+        assert!(!aec.own_voice(), "someone else is talking");
     }
 }
