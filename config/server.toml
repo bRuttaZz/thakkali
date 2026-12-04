@@ -40,7 +40,6 @@ provider = "cpu"   # "cuda" (CUDA build only) can crash the server, see docs/bui
 threads = 2
 speed = 1.0
 
-# Per-plugin settings, keyed by plugin file name: [plugin.<file stem>]
 [plugin.weather]
 default_location = ""
 
