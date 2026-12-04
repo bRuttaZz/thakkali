@@ -142,7 +142,6 @@ fn serve(cfg: Config) -> Result<()> {
     });
     let tools: Vec<_> = eng.plugins.specs().into_iter().map(|t| t.name).collect();
     eprintln!("models loaded in {:.2?}; tools: {}", t.elapsed(), tools.join(", "));
-    eprintln!("speech recognition on {}; voice on {}", speech::device(&eng.cfg.stt.provider), speech::device(&eng.cfg.tts.provider));
     let listener = TcpListener::bind(&eng.cfg.listen)?;
     ctrlc::set_handler(|| {
         eprintln!("shutting down: closing client connections");

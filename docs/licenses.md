@@ -43,8 +43,8 @@ These are compiled or statically linked into the binaries; they are not Rust cra
 |---|---|---|---|
 | espeak-ng (+ `espeak-ng-data`, ucd-tools) | `thakkalid` | GPL-3.0-or-later | via `piper-phonemize`; phonemizer for Piper voices |
 | piper-phonemize | `thakkalid` | GPL-3.0-or-later | |
-| sherpa-onnx | `thakkalid` | Apache-2.0 | STT/TTS runtime (prebuilt; static, shared in the CUDA archives) |
-| ONNX Runtime | `thakkalid` | MIT | bundled in sherpa-onnx; the CUDA archives add its CUDA provider, which loads NVIDIA's own libraries from the system (not included) |
+| sherpa-onnx | `thakkalid` | Apache-2.0 | STT/TTS runtime (prebuilt, static) |
+| ONNX Runtime | `thakkalid` | MIT | bundled in sherpa-onnx |
 | kaldi-native-fbank, kaldi-decoder, kaldi-native-io, kaldifst/OpenFst, ssentencepiece | `thakkalid` | Apache-2.0 | bundled in sherpa-onnx |
 | kissfft | `thakkalid` | BSD-3-Clause | bundled in sherpa-onnx |
 | utf8proc | `thakkalid` | MIT | bundled in sherpa-onnx |

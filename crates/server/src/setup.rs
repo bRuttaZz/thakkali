@@ -13,13 +13,6 @@ pub fn run(dir: Option<PathBuf>, catalog: Option<PathBuf>, yes: bool) -> Result<
     let name = ui.input("Companion name (used in the system prompt)", "Thakkali")?;
     let user = ui.input("What should it call you?", "friend")?;
     let token = ui.input("Shared token clients must send (empty = none)", "")?;
-    let provider = ui.choose(
-        "Run speech recognition on (the voice runs on the CPU; change it in [tts])",
-        vec![
-            Choice { label: "cpu".into(), detail: "works everywhere".into(), value: "cpu" },
-            Choice { label: "cuda".into(), detail: "Jetson / NVIDIA GPU (needs the CUDA build, see docs/building.md)".into(), value: "cuda" },
-        ],
-    )?;
 
     ui.heading("Models");
     let (cat, catalog_text) = Catalog::load(catalog.as_deref(), &dir.join(layout.config(setup::catalog::FILE)))?;
@@ -85,7 +78,6 @@ encoder = "{enc}"
 decoder = "{dec}"
 joiner = "{join}"
 tokens = "{stt_tokens}"
-provider = "{provider}"   # or "cuda" (CUDA build only)
 threads = 4
 
 [tts]
@@ -93,7 +85,6 @@ model = "{voice_model}"
 tokens = "{voice_tokens}"
 voice = ""   # espeak-ng voice; empty = read from the model's .onnx.json
 speaker = 0  # for multi-speaker voices
-provider = "cpu"   # "cuda" (CUDA build only) can crash the server, see docs/building.md
 threads = 2
 speed = 1.0
 

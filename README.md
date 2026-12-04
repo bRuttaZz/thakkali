@@ -29,7 +29,7 @@ flowchart LR
 
 ## Download
 
-Each `v*` tag publishes x86_64 and arm64 builds on the releases page: a `.tar.gz` with both binaries and the licence notices, and the standalone `thakkali-<version>-<arch>-linux` and `thakkalid-<version>-<arch>-linux` binaries. It also publishes `thakkalid` for CUDA (Jetson and x86_64); see [what those need](docs/building.md#cuda-jetson-orin-nano-and-x86_64). More in [Building](docs/building.md#releases). Unpack the archive (or `chmod +x` a standalone binary) and run `./thakkalid setup` or `./thakkali setup`.
+Each `v*` tag publishes x86_64 and arm64 builds on the releases page: a `.tar.gz` with both binaries and the licence notices, and the standalone `thakkali-<version>-<arch>-linux` and `thakkalid-<version>-<arch>-linux` binaries. More in [Building](docs/building.md#releases). Unpack the archive (or `chmod +x` a standalone binary) and run `./thakkalid setup` or `./thakkali setup`.
 
 ## Quick start (CPU, everything in Docker)
 
@@ -108,9 +108,9 @@ crates/client   thakkali
 plugins/        server/ and client/ Lua plugins
 config/         client.toml, server.toml, catalog.toml (model registry: all download links)
 prompts/        system prompt, system.d/ additions, idle-thought prompt
-scripts/        dev (docker), llm, e2e.sh, licenses.sh, build-cuda.sh, package.sh (release archives)
+scripts/        dev (docker), llm, e2e.sh, licenses.sh, package.sh (release archives)
 training/       wakeword/: train the "hey Thakkali" and "hey Tomato" wake words (Makefile, Docker, CPU)
-docs/           architecture, protocol, plugins, building (incl. CUDA and Jetson)
+docs/           architecture, protocol, plugins, building (incl. the Jetson)
 ```
 
 ## Docs
@@ -118,7 +118,7 @@ docs/           architecture, protocol, plugins, building (incl. CUDA and Jetson
 - [Architecture](docs/architecture.md): data flow, threads, barge-in, measurements
 - [Protocol](docs/protocol.md): WebSocket frames and every message
 - [Plugins](docs/plugins.md): writing Lua tools and hooks
-- [Building](docs/building.md): Docker, setup and models, CUDA builds (Jetson, x86_64) and what they need, your own wake word
+- [Building](docs/building.md): Docker, setup and models, the Jetson, your own wake word
 - [Wake word training](training/wakeword/README.md): synthetic Kerala-accented data, recordings, training
 - [Licences](docs/licenses.md): project terms, bundled code, model and service terms ([all crates](docs/third-party.md))
 

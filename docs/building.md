@@ -18,7 +18,7 @@ scripts/dev cargo test --workspace       # unit tests
 Each binary has an interactive `setup` command. It asks:
 
 1. where to keep the files: `~/.config/thakkali` plus `~/.local/share/thakkali` for models (the default), or one working directory;
-2. a few settings (name, server address, token; on the server, CPU or CUDA for speech recognition);
+2. a few settings (name, server address, token);
 3. which model to use for each role.
 
 It then prints a **download plan**: the exact URL, size, licence and destination of every file. Nothing is downloaded until you confirm. After downloading, it writes the config and the default prompt and plugins. Existing files are only overwritten if you say so.
@@ -70,58 +70,26 @@ These run headless, from WAV files: `thakkali listen --input in.wav --output out
 
 With real devices, run the client binary directly on the host (`target/release/thakkali listen`). It needs only `libasound`, which PipeWire and PulseAudio provide. `thakkali devices` lists the devices.
 
-## CUDA: Jetson Orin Nano and x86_64
+## Jetson Orin Nano
 
-Each release has a CUDA build of `thakkalid` for both. Unpack it and keep `lib/` next to the binary:
+`thakkalid` runs speech recognition and the voice on the CPU, so the plain arm64 build is all it needs. The GPU is left to the LLM.
 
-```sh
-tar -xzf thakkalid-<tag>-aarch64-linux-jetson.tar.gz   # x86_64: …-x86_64-linux-cuda12.tar.gz
-cd thakkalid-<tag>-aarch64-linux-jetson && ./thakkalid setup
-```
+Replace an older CUDA build (`thakkalid` with a `lib/` folder beside it) even if it runs on the CPU. Its onnxruntime 1.18.1 breaks the voice on arm64: sentences are skipped, with `tts: … Reshape` or `GatherElements` errors in the log, and some come out garbled. The plain build has onnxruntime 1.28.2 built in, which does not.
 
-**Requirements.** The archive holds sherpa-onnx and onnxruntime, not NVIDIA's libraries.
-
-| | Jetson (arm64) | x86_64 |
-|---|---|---|
-| system | JetPack 6.1 or newer 6.x (JetPack 6.0 has cuDNN 8) | glibc 2.35+, NVIDIA driver |
-| CUDA 12 | `libcublas.so.12` `libcublasLt.so.12` `libcudart.so.12` `libcufft.so.11` | `libcublas.so.12` `libcublasLt.so.12` `libcudart.so.12` `libcurand.so.10` |
-| cuDNN 9 | `libcudnn.so.9` | `libcudnn.so.9` |
-| bundled onnxruntime | 1.18.1 | 1.28.2 |
-
-On the Jetson, `sudo apt install nvidia-jetpack` installs them. Check what the loader can see:
-
-```sh
-ldconfig -p | grep -E 'libcudart.so.12|libcublas.so.12|libcublasLt.so.12|libcudnn.so.9|libcufft.so.11|libcurand.so.10'
-```
-
-**`LD_LIBRARY_PATH`** is not needed for the bundled libraries. Set it only if CUDA's own libraries are installed but missing from that list, e.g. `LD_LIBRARY_PATH=/usr/local/cuda/lib64`. A systemd unit does not see your shell's value, so use `Environment=LD_LIBRARY_PATH=…` there.
-
-**Turn it on** with `provider = "cuda"` in `[stt]` and/or `[tts]` of `config/server.toml`. If CUDA cannot be loaded, the log says `Failed to enable CUDA … Fallback to cpu` and it runs on the CPU. At start the server logs what it uses, e.g. `speech recognition on cuda; voice on cpu`; the LLM is a separate process and is not included.
-
-Keep `[tts] provider = "cpu"` for now. On a Jetson Orin Nano the CUDA voice failed within minutes of use. A `Reshape` error is caught (3 tries, then the sentence is skipped), but one like `cudaErrorIllegalAddress` ends the server. Neither has been seen on the CPU.
-
-> The x86_64 CUDA build has only been run without a GPU (CPU fallback). The Jetson archive has not been run yet.
-
-**1. Build it yourself** (on the same arch, in Docker). `scripts/build-cuda.sh` downloads the GPU libraries, checks their SHA-256, and builds `target/cuda/release/thakkalid` with the libraries beside it, so it runs from there. `scripts/package.sh <version> cuda` makes the archive.
-
-```sh
-scripts/build-cuda.sh
-```
-
-**2. llama.cpp with CUDA.** Build it natively, since it needs JetPack's CUDA toolkit:
+**1. llama.cpp with CUDA.** Build it natively, since it needs JetPack's CUDA toolkit:
 
 ```sh
 git clone https://github.com/ggml-org/llama.cpp && cd llama.cpp
 cmake -B build -DGGML_CUDA=ON && cmake --build build -j6 --target llama-server
 ./build/bin/llama-server -m ../models/llm/Qwen3-4B-Instruct-2507-Q4_K_M.gguf \
-  --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99 -fa on -ctk q8_0 -ctv q8_0
+  --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 --cache-ram 0
 ```
 
-**3. Free memory for the models.** On a Jetson, run headless with `sudo systemctl set-default multi-user.target`. This frees about 1 GB of the shared 8 GB. `-ctk q8_0 -ctv q8_0` (with `-fa on`) halves llama-server's context cache, from 1152 to about 610 MB for Qwen3-4B at `-c 8192`, with no change we could hear in the answers. Keep `-c 8192`: a turn that searches the web and reads two pages, after a few long replies, needs about 6000 tokens, and a turn that does not fit fails.
+**2. Free memory for the models.** On a Jetson, run headless with `sudo systemctl set-default multi-user.target`. This frees about 1 GB of the shared 8 GB. `-ctk q8_0 -ctv q8_0` (with `-fa on`) halves llama-server's context cache, from 1152 to about 610 MB for Qwen3-4B at `-c 8192`, with no change we could hear in the answers. Keep `-c 8192`: a turn that searches the web and reads two pages, after a few long replies, needs about 6000 tokens, and a turn that does not fit fails. `--cache-ram 0` turns off llama-server's RAM cache of earlier prompts: by default it keeps up to 8 GB of them, and long replies plus idle thoughts (a second prompt) grow it by about 190 MB a turn until the Jetson runs out of memory and the LLM is killed. Without it, a turn after an idle thought re-reads its prompt, which takes a moment on the GPU.
 
-**4. Point the client at the Jetson.** Set `server = "ws://<jetson-ip>:7700"` in `config/client.toml`, or answer the server-address question in `thakkali setup`. Set the same `THAKKALI_SECRET` environment variable for the server, each client and the avatar, or `token` in both configs. `scripts/dev` passes `THAKKALI_SECRET` into the container.
+**3. Point the client at the Jetson.** Set `server = "ws://<jetson-ip>:7700"` in `config/client.toml`, or answer the server-address question in `thakkali setup`. Set the same `THAKKALI_SECRET` environment variable for the server, each client and the avatar, or `token` in both configs. `scripts/dev` passes `THAKKALI_SECRET` into the container.
 
-**5. Start at boot.** Two system units; replace `you` and the paths with yours. `thakkalid` waits for the network and llama-server, and `Type=idle` holds it until the rest of the boot has started, so its model loading does not slow the boot. It does not need llama-server to be ready: the LLM is first called on a turn.
+**4. Start at boot.** Two system units; replace `you` and the paths with yours. `thakkalid` waits for the network and llama-server, and `Type=idle` holds it until the rest of the boot has started, so its model loading does not slow the boot. It does not need llama-server to be ready: the LLM is first called on a turn.
 
 ```ini
 # /etc/systemd/system/llama.service
@@ -132,7 +100,7 @@ After=network-online.target
 
 [Service]
 User=you
-ExecStart=/home/you/llama.cpp/build/bin/llama-server -m /home/you/thakkali/models/llm/Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99 -fa on -ctk q8_0 -ctv q8_0
+ExecStart=/home/you/llama.cpp/build/bin/llama-server -m /home/you/thakkali/models/llm/Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 --cache-ram 0
 Restart=on-failure
 RestartSec=5
 
@@ -167,8 +135,7 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`, which does the followin
 
 1. builds and tests both binaries in the build image, on GitHub's x86_64 and arm64 runners;
 2. packages each with `scripts/package.sh`;
-3. builds `thakkalid` with CUDA for both architectures and packages it as `thakkalid-<tag>-aarch64-linux-jetson.tar.gz` and `thakkalid-<tag>-x86_64-linux-cuda12.tar.gz`;
-4. publishes a GitHub release with, per arch, `thakkali-<tag>-<arch>-linux.tar.gz` plus the standalone `thakkali-<tag>-<arch>-linux` and `thakkalid-<tag>-<arch>-linux`, and the CUDA archives, each with a `.sha256`.
+3. publishes a GitHub release with, per arch, `thakkali-<tag>-<arch>-linux.tar.gz` plus the standalone `thakkali-<tag>-<arch>-linux` and `thakkalid-<tag>-<arch>-linux`, each with a `.sha256`.
 
 A tag with a hyphen (`v0.2.0-rc1`) becomes a pre-release.
 
@@ -176,7 +143,7 @@ A tag with a hyphen (`v0.2.0-rc1`) becomes a pre-release.
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-Each `thakkali-…` archive holds `thakkali`, `thakkalid`, the licence and the third-party notices. They are CPU builds, needing glibc 2.35+ (Ubuntu 22.04, JetPack 6, or newer). `thakkali` also needs ALSA's `libasound.so.2`, which desktops with PulseAudio or PipeWire already have. The CUDA archives hold only `thakkalid`; see [CUDA](#cuda-jetson-orin-nano-and-x86_64). Unpack the archive, or download a standalone binary and `chmod +x` it, then run `./thakkalid setup` or `./thakkali setup`.
+Each `thakkali-…` archive holds `thakkali`, `thakkalid`, the licence and the third-party notices. They need glibc 2.35+ (Ubuntu 22.04, JetPack 6, or newer). `thakkali` also needs ALSA's `libasound.so.2`, which desktops with PulseAudio or PipeWire already have. Unpack the archive, or download a standalone binary and `chmod +x` it, then run `./thakkalid setup` or `./thakkali setup`.
 
 The arm64 job uses the `ubuntu-24.04-arm` runner. GitHub offers it free for public repositories; if your plan has no arm64 runners, delete that matrix entry.
 

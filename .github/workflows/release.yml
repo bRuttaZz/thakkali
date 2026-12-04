@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Pushing a v* tag builds thakkali and thakkalid (CPU) for x86_64 and arm64 in the build image
-# and publishes them as a GitHub release: per arch, a .tar.gz plus the two standalone binaries,
-# and a .tar.gz with thakkalid for CUDA (arm64: Jetson, x86_64: CUDA 12).
+# and publishes them as a GitHub release: per arch, a .tar.gz plus the two standalone binaries.
 # Tags with a hyphen (v1.0.0-rc1) become pre-releases.
 name: release
 
@@ -18,28 +17,18 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        variant: [cpu, cuda]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       # archive.ubuntu.com is often unreachable from GitHub's Azure runners; use Azure's mirror
       - run: docker build -t thakkali-build -f docker/build.Dockerfile --build-arg APT_MIRROR=azure.archive.ubuntu.com docker
-      - if: matrix.variant == 'cpu'
-        run: |
+      - run: |
           scripts/dev cargo build --release --locked
           scripts/dev cargo test --workspace --release --locked
           scripts/package.sh "$GITHUB_REF_NAME"
-      # the second half checks that the packaged server finds its bundled libraries
-      - if: matrix.variant == 'cuda'
-        run: |
-          scripts/build-cuda.sh
-          scripts/package.sh "$GITHUB_REF_NAME" cuda
-          mkdir -p .cache/smoke
-          tar -xzf dist/thakkalid-*.tar.gz -C .cache/smoke --strip-components=1
-          scripts/dev .cache/smoke/thakkalid --version
       - uses: actions/upload-artifact@v7
         with:
-          name: dist-${{ matrix.runner }}-${{ matrix.variant }}
+          name: dist-${{ matrix.runner }}
           path: dist/
           compression-level: 0
           if-no-files-found: error

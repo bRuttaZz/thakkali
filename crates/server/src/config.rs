@@ -68,8 +68,6 @@ pub struct Stt {
     pub decoder: PathBuf,
     pub joiner: PathBuf,
     pub tokens: PathBuf,
-    #[serde(default = "defaults::provider")]
-    pub provider: String,
     #[serde(default = "defaults::threads")]
     pub threads: i32,
 }
@@ -80,8 +78,6 @@ pub struct Tts {
     pub tokens: PathBuf,
     #[serde(default = "defaults::voice")]
     pub voice: String,
-    #[serde(default = "defaults::provider")]
-    pub provider: String,
     #[serde(default = "defaults::threads")]
     pub threads: i32,
     #[serde(default = "defaults::speed")]
@@ -95,7 +91,6 @@ mod defaults {
     pub fn history() -> usize { 6 }
     pub fn temperature() -> f32 { 0.6 }
     pub fn max_tokens() -> u32 { 400 }
-    pub fn provider() -> String { "cpu".into() }
     pub fn threads() -> i32 { 4 }
     pub fn speed() -> f32 { 1.0 }
     pub fn voice() -> String { String::new() }

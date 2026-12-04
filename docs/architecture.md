@@ -69,7 +69,11 @@ The first sentence is synthesised while the LLM is still writing the rest, so ti
 
 ## Barge-in
 
-The wake word keeps running while the reply plays. The echo canceller removes the client's own voice from the mic, using the samples the speaker actually played as its reference. When the VAD hears the user over the reply, playback is ducked (`audio.duck`). While the canceller removes nearly all of the sound, the mic hears only the client's own voice, and the wake word is ignored: what is left of the reply can sound like it. If the wake word fires:
+The wake word keeps running while the reply plays. The echo canceller removes the client's own voice from the mic, using the samples the speaker actually played as its reference. When the VAD hears the user over the reply, playback is ducked (`audio.duck`). While the canceller removes nearly all of the sound, the mic hears only the client's own voice, and the wake word is ignored: what is left of the reply can sound like it. The wake word also scores 0 when nothing in its last 1.6 s was louder than −60 dBFS: near-silence makes it fire.
+
+Speakerphones with their own echo cancellation (such as the EMEET OfficeCore M0 Plus) mute their mic almost completely while they play, and send that near-silence. Talking over a reply then only works when you are louder than the speaker; turning the speaker down helps.
+
+If the wake word fires:
 
 1. The client sends `cancel`, clears its playback queue and starts a new turn.
 2. The server stops LLM generation and TTS for the old turn.
@@ -113,7 +117,7 @@ flowchart LR
 | server | per connection | read frames, manage turns |
 | server | per connection muse | idle thoughts, when `[thoughts]` is on |
 | server | per turn | STT → intents/LLM/tools |
-| server | per turn voice | TTS per sentence → audio frames; a failed sentence is tried 3 times, then skipped |
+| server | per turn voice | TTS per sentence → audio frames; a sentence that fails is skipped |
 
 Everything is blocking std I/O with channels. There is no async runtime.
 
