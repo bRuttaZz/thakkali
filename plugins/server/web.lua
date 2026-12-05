@@ -40,10 +40,10 @@ return {
   tools = {
     {
       name = "web_search",
-      description = "Search the web for current information. Returns titles, URLs and snippets.",
+      description = "Search the internet (the web) and return titles, URLs and snippets. Use it whenever the user asks to search, look up, google or find something online or on the internet, and for anything current or that you do not know: news, prices, scores, people, places, events.",
       parameters = {
         type = "object",
-        properties = { query = { type = "string", description = "Search query" } },
+        properties = { query = { type = "string", description = "What to search for, as you would type it into a search engine" } },
         required = { "query" },
       },
       run = function(args, ctx)
@@ -54,7 +54,7 @@ return {
     },
     {
       name = "read_page",
-      description = "Fetch a web page and return its readable text (truncated).",
+      description = "Open a web page, e.g. a URL from web_search, and return its readable text (truncated), to answer from the page itself.",
       parameters = {
         type = "object",
         properties = { url = { type = "string" } },
