@@ -24,6 +24,8 @@ const MAX_UTTERANCE: usize = proto::MIC_RATE as usize * 30;
 const REMOTE_TOOL_TIMEOUT: Duration = Duration::from_secs(20);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const KEEP_THOUGHTS: usize = 5;
+/// How much of a tool result the history keeps.
+const HISTORY_RESULT: usize = 300;
 const HEALTH: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}";
 
 pub struct Engines {
@@ -51,7 +53,8 @@ struct Session {
     eng: Arc<Engines>,
     out: Out,
     remote_tools: Vec<ToolSpec>,
-    history: Mutex<Vec<Value>>,
+    /// Recent turns: what the user said, the tool calls with shortened results, and the reply.
+    history: Mutex<Vec<Vec<Value>>>,
     pending: Mutex<HashMap<String, Sender<Value>>>,
     calls: AtomicU64,
     last_active: Mutex<Instant>,
@@ -197,44 +200,53 @@ fn run_turn(s: &Arc<Session>, turn: u32, input: Input, speak: bool, cancel: &Arc
     let voice = Voice::start(s.clone(), turn, speak, cancel.clone());
     let reply = respond(s, turn, &text, &voice, cancel);
     voice.finish();
-    let reply = reply?;
+    let (reply, used) = reply?;
     if cancel.load(Ordering::Relaxed) {
         return Ok(false);
     }
     let follow_up = asks(&reply);
     s.eng.plugins.emit("reply", &json!({ "text": text, "reply": reply }));
+    let mut entry = vec![json!({ "role": "user", "content": text })];
+    entry.extend(used);
+    entry.push(json!({ "role": "assistant", "content": reply }));
     let mut h = s.history.lock().unwrap();
-    h.push(json!({ "role": "user", "content": text }));
-    h.push(json!({ "role": "assistant", "content": reply }));
-    let keep = s.eng.cfg.history * 2;
-    if h.len() > keep {
-        let drop = h.len() - keep;
-        h.drain(..drop);
-    }
+    h.push(entry);
+    let drop = h.len().saturating_sub(s.eng.cfg.history);
+    h.drain(..drop);
     Ok(follow_up)
 }
 
-fn respond(s: &Session, turn: u32, text: &str, voice: &Voice, cancel: &AtomicBool) -> Result<String> {
+/// Answers one turn: the reply, and the tool calls it took with their (shortened) results for the history.
+fn respond(s: &Session, turn: u32, text: &str, voice: &Voice, cancel: &AtomicBool) -> Result<(String, Vec<Value>)> {
     let say = |said: &str| -> Result<String> {
         s.out.msg(&Msg::Reply { turn, delta: said.to_string() })?;
         voice.say(said);
         Ok(said.to_string())
     };
 
-    if let Some(name) = s.eng.plugins.intent(text) {
-        s.out.msg(&Msg::Tool { turn, name: name.clone() })?;
-        if let Some(said) = speak_of(&s.eng.plugins.call(&name, &json!({}), Some(text))?) {
-            return say(said);
+    // intents: the first matching tool with something to say answers; one that passes leaves it to the next
+    for name in s.eng.plugins.intents(text) {
+        let out = s.eng.plugins.call(&name, &json!({}), Some(text))?;
+        if let Some(said) = speak_of(&out) {
+            s.out.msg(&Msg::Tool { turn, name: name.clone() })?;
+            let args = out.get("args").cloned().unwrap_or(json!({}));
+            let call = json!({ "id": "intent", "type": "function", "function": { "name": name, "arguments": args.to_string() } });
+            let used = vec![
+                json!({ "role": "assistant", "content": "", "tool_calls": [call] }),
+                json!({ "role": "tool", "tool_call_id": "intent", "content": said }),
+            ];
+            return Ok((say(said)?, used));
         }
     }
 
     let mut messages = vec![json!({ "role": "system", "content": system_prompt(&s.eng.cfg, &s.eng.plugins)? })];
-    messages.extend(s.history.lock().unwrap().iter().cloned());
+    messages.extend(s.history.lock().unwrap().iter().flatten().cloned());
     messages.push(json!({ "role": "user", "content": text }));
     let mut tools = s.eng.plugins.specs();
     tools.extend(s.remote_tools.iter().cloned());
 
     let mut reply = String::new();
+    let mut used = Vec::new();
     for _ in 0..MAX_TOOL_ROUNDS {
         let mut sentences = Sentences::default();
         let c = s.eng.llm.chat(&messages, &tools, cancel, |d| {
@@ -253,19 +265,31 @@ fn respond(s: &Session, turn: u32, text: &str, voice: &Voice, cancel: &AtomicBoo
             .iter()
             .map(|t| json!({ "id": t.id, "type": "function", "function": { "name": t.name, "arguments": t.args } }))
             .collect();
+        used.push(json!({ "role": "assistant", "content": "", "tool_calls": calls.clone() }));
         messages.push(json!({ "role": "assistant", "content": c.text, "tool_calls": calls }));
         for call in c.tool_calls {
             s.out.msg(&Msg::Tool { turn, name: call.name.clone() })?;
             let args = serde_json::from_str(&call.args).unwrap_or(json!({}));
             let result = s.call_tool(&call.name, &args).unwrap_or_else(|e| json!({ "error": format!("{e:#}") }));
             if let Some(said) = speak_of(&result) {
-                return Ok(reply + &say(said)?);
+                used.push(json!({ "role": "tool", "tool_call_id": call.id, "content": said }));
+                return Ok((reply + &say(said)?, used));
             }
             let content = result.as_str().map(String::from).unwrap_or_else(|| result.to_string());
+            used.push(json!({ "role": "tool", "tool_call_id": call.id, "content": brief(&content) }));
             messages.push(json!({ "role": "tool", "tool_call_id": call.id, "content": content }));
         }
     }
-    Ok(reply)
+    Ok((reply, used))
+}
+
+/// A tool result as the history keeps it: one line of at most `HISTORY_RESULT` characters.
+fn brief(s: &str) -> String {
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    match s.char_indices().nth(HISTORY_RESULT) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s,
+    }
 }
 
 /// The system prompt as the LLM gets it: `prompt`, `prompt_dir` files, then what plugins add.
@@ -311,7 +335,8 @@ impl Session {
     fn think(&self, llm: &Llm) -> Result<Option<String>> {
         let Some(cfg) = &self.eng.cfg.thoughts else { return Ok(None) };
         let mut context = Vec::new();
-        let history: Vec<String> = self.history.lock().unwrap().iter().rev().take(4).rev()
+        let history: Vec<String> = self.history.lock().unwrap().iter().rev().take(2).rev()
+            .flat_map(|t| [t.first(), t.last()].into_iter().flatten())
             .map(|m| format!("{}: {}", if m["role"] == "user" { "them" } else { "you" }, m["content"].as_str().unwrap_or("")))
             .collect();
         if !history.is_empty() {
@@ -409,6 +434,13 @@ impl Voice {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn brief_results() {
+        assert_eq!(brief(" a\n\n b  "), "a b");
+        let long = "é".repeat(HISTORY_RESULT + 5);
+        assert_eq!(brief(&long), "é".repeat(HISTORY_RESULT) + "…");
+    }
 
     #[test]
     fn answers_health() {

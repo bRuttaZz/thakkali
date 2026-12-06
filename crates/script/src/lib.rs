@@ -131,16 +131,14 @@ impl Plugins {
         out
     }
 
-    /// First tool whose intent pattern (a Lua pattern) matches the lowercased text.
-    pub fn intent(&self, text: &str) -> Option<String> {
+    /// Tools with an intent pattern (a Lua pattern) that matches the lowercased text, in load order.
+    pub fn intents(&self, text: &str) -> Vec<String> {
         let text = text.to_lowercase();
-        let find: Function = self.lua.globals().get::<Table>("string").ok()?.get("find").ok()?;
-        self.tools.iter().find_map(|t| {
-            t.intents
-                .iter()
-                .any(|p| find.call::<Option<usize>>((text.as_str(), p.as_str())).ok().flatten().is_some())
-                .then(|| t.spec.name.clone())
-        })
+        let Ok(find) = self.lua.globals().get::<Table>("string").and_then(|s| s.get::<Function>("find")) else {
+            return Vec::new();
+        };
+        let hit = |p: &String| find.call::<Option<usize>>((text.as_str(), p.as_str())).ok().flatten().is_some();
+        self.tools.iter().filter(|t| t.intents.iter().any(hit)).map(|t| t.spec.name.clone()).collect()
     }
 
     /// Calls `on_<event>(payload, ctx)` on every plugin that defines it. Errors are logged, not raised.
@@ -192,8 +190,8 @@ mod tests {
             }"#,
         );
         assert_eq!(p.specs()[0].parameters["properties"]["who"]["type"], "string");
-        assert_eq!(p.intent("Say hi please").as_deref(), Some("greet"));
-        assert_eq!(p.intent("hello"), None);
+        assert_eq!(p.intents("Say hi please"), ["greet"]);
+        assert!(p.intents("hello").is_empty());
         let out = p.call("greet", &json!({ "who": "you" }), None).unwrap();
         assert_eq!(speak_of(&out), Some("hello you"));
         p.emit("ping", &json!({ "n": 3 }));

@@ -111,16 +111,23 @@ fn main() -> Result<()> {
         }
         Cmd::Tool { name, args, text } => {
             let plugins = script::Plugins::load(&cfg.plugins, &cfg.plugin, &cfg.base)?;
-            let name = match (name, &text) {
-                (Some(n), _) => n,
-                (None, Some(t)) => plugins.intent(t).ok_or_else(|| anyhow::anyhow!("no intent matches"))?,
+            let names = match (name, &text) {
+                (Some(n), _) => vec![n],
+                (None, Some(t)) => plugins.intents(t),
                 (None, None) => {
                     plugins.specs().iter().for_each(|t| println!("{}: {}", t.name, t.description));
                     return Ok(());
                 }
             };
-            let out = plugins.call(&name, &serde_json::from_str(&args)?, text.as_deref())?;
-            println!("{name} -> {}", serde_json::to_string_pretty(&out)?);
+            anyhow::ensure!(!names.is_empty(), "no intent matches");
+            // like a turn: matching tools are tried in order until one has something to say
+            for name in names {
+                let out = plugins.call(&name, &serde_json::from_str(&args)?, text.as_deref())?;
+                println!("{name} -> {}", serde_json::to_string_pretty(&out)?);
+                if script::speak_of(&out).is_some() {
+                    break;
+                }
+            }
             Ok(())
         }
     }

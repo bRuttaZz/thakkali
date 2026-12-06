@@ -48,8 +48,11 @@ url = "http://127.0.0.1:5055"
 |---|---|
 | a string or a table | given to the LLM as the tool result; the LLM phrases the answer |
 | `{ speak = "…" }` | said as-is, without another LLM pass |
+| `{ speak = "…", args = { … } }` | the same; through an intent, `args` are what the tool acted on (see below) |
 
-**Intents** run a tool directly when one of its patterns matches the transcript, skipping the LLM entirely. Only `{ speak = … }` results are used on this path. Any other result falls back to the normal LLM flow.
+**Intents** run a tool directly when one of its patterns matches the transcript, skipping the LLM entirely. Only `{ speak = … }` results are used on this path. When several tools match, they are tried in load order until one returns `speak`; a tool passes the turn on by returning anything else, and when every one passes it goes to the normal LLM flow.
+
+**History.** The last `history` turns go to the LLM with their tool calls, and each result shortened to 300 characters, so the LLM sees that what was done came from a tool. An intent is recorded as a call with the `args` its tool returned (or `{}`): return them, so the LLM learns which arguments a phrasing needs.
 
 ## Host API
 
