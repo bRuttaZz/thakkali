@@ -20,6 +20,14 @@ SECS        ?= 3
 KIND        ?= positive
 OWN         ?= 1
 MEM         ?= 6g
+BASE        ?= ../../models/wakeword/$(NAME).onnx
+FT_STEPS    ?= 2000
+FT_LR       ?= 0.00001
+REPLAY_POS  ?= 1000
+REPLAY_NEG  ?= 2000
+SYNTH_SHARE ?= 0.2
+MODELS      ?= out/$(NAME).onnx
+FT_NEG_WEIGHT ?= 150
 # hey_thakkali uses data/ and phrases/ directly; any other NAME gets its own data/NAME and phrases/NAME
 WORD_DIR    := $(if $(filter hey_thakkali,$(NAME)),data,data/$(NAME))
 PHRASES     := $(if $(filter hey_thakkali,$(NAME)),phrases,phrases/$(NAME))
@@ -33,7 +41,7 @@ RUN   = docker run --rm --init $(TTY) --memory $(MEM) --memory-swap $(MEM) -u $(
 PY    = $(RUN) python -I
 
 .PHONY: help all image fetch synth synth-en synth-ml import split prune record record-negative \
-        features train test install stats shell clean-synth clean-features clean
+        features train finetune compare test install stats shell clean-synth clean-features clean
 
 help:            ## show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
@@ -79,6 +87,18 @@ features: image  ## augment clips (noise, reverb, EQ) and compute openWakeWord f
 
 train: image     ## train and export out/$(NAME).onnx
 	$(PY) scripts/train.py train --name $(NAME) --steps $(STEPS) --layer $(LAYER) --negative-weight $(NEG_WEIGHT)
+
+finetune: DOCKER_ARGS += -v "$$(realpath "$(BASE)")":/in/base.onnx:ro
+finetune: image  ## train BASE (the installed model) further on your recordings -> out/$(NAME).onnx, compared with BASE
+	@test -f "$(BASE)" || { echo "no model at BASE=$(BASE)"; exit 1; }
+	$(PY) scripts/train.py finetune --name $(NAME) --base /in/base.onnx --steps $(FT_STEPS) --lr $(FT_LR) \
+	  --negative-weight $(FT_NEG_WEIGHT) --replay-pos $(REPLAY_POS) --replay-neg $(REPLAY_NEG) --synth-share $(SYNTH_SHARE) --threshold $(THRESHOLD)
+
+compare: DOCKER_ARGS += -v "$$(realpath "$(BASE)")":/in/base.onnx:ro
+compare: image   ## BASE next to MODELS="out/a.onnx out/b.onnx" (files under out/) on the fine-tuning sets; THRESHOLD=0.8 to try another
+	@test -f "$(BASE)" || { echo "no model at BASE=$(BASE)"; exit 1; }
+	$(PY) scripts/train.py compare --base /in/base.onnx --models $(MODELS) \
+	  --replay-pos $(REPLAY_POS) --replay-neg $(REPLAY_NEG) --threshold $(THRESHOLD)
 
 test: image      ## recall, false wakes per hour (by patience), scores for data/test/*.wav
 	$(PY) scripts/train.py test --name $(NAME) --threshold $(THRESHOLD)

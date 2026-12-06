@@ -43,6 +43,8 @@ make install      # copies the model to ../../models/wakeword/
 | `make stats` | counts clips per source | |
 | `make features` | augments every clip once (recordings ×20, imports ×5) and computes features; 10% of clips are held out for testing | `data/work/*.npy` |
 | `make train` | openWakeWord `auto_train`: a DNN with `LAYER` (128) units, trained for `STEPS` (50000) | `out/hey_thakkali.onnx` |
+| `make finetune` | trains `BASE` (the installed model) further on your recordings, with synthetic clips and ACAV replayed; prints both models side by side | `out/hey_thakkali.onnx` |
+| `make compare` | `BASE` next to `MODELS` (files in `out/`) on the fine-tuning sets, at `THRESHOLD` | |
 | `make test` | at `THRESHOLD` (0.7): recall and false accepts per source, false wakes per hour at patience 1–3, and the best score for every `data/test/*.wav` | |
 
 ## Where the voices come from
@@ -115,6 +117,37 @@ make clean-features features train test install
 - **If it misses you**, add recordings, or lower `wake.threshold` in the client (0.3–0.5).
 - **If it fires on its own**, add the thing that triggered it as a negative (`make record-negative`, or a phrase line), raise the threshold, or train with more ACAV hours (`ACAV_HOURS=1000 make fetch`, then delete the old `acav_*h.npy`).
 - **To test real-world clips**, put WAVs in `data/test/` (for example `thakkali listen` captures, or phone recordings converted with ffmpeg). `make test` prints each file's highest score.
+
+## Fine-tuning a model you already have
+
+Instead of training from scratch, `make finetune` trains an existing model (`BASE`, by default the installed `../../models/wakeword/$(NAME).onnx`) further on your recordings, so a few dozen takes of your own voice are enough. Only the small classifier on top of openWakeWord's frozen speech embedding changes. To keep it from forgetting, every batch also replays the 500 h of ACAV negatives and a sample of the synthetic clips: positives for the variety of voices, negatives for the near misses. Takes ≈ 2 min the first time, ≈ 30 s after.
+
+```sh
+make split FILE=~/session.wav        # a long recording, about a second of silence between takes
+# listen to data/unchecked/positive/, delete the bad takes, move the good ones to data/inbox/positive/
+make import
+make finetune                        # or BASE=path/to/model.onnx
+make install                         # only if the comparison says it is better
+```
+
+It prints the base model and the fine-tuned one side by side: recall on your takes (held out when there are enough of them) and on the synthetic voices, false accepts, false wakes per hour on the 11.3 h set, and how many of your takes wake it when streamed as the client does. Near misses you record (`KIND=negative`) are trained on too, and are the best defence against false wakes in your room.
+
+| setting | default | |
+|---|---|---|
+| `FT_STEPS` | 2000 | |
+| `FT_LR` | 1e-5 | higher rates make it timid: it stops waking for other voices, and then for you |
+| `FT_NEG_WEIGHT` | 150 | full training ends at 1500, which makes a fine-tune timid; below ~100 false wakes climb fast (14/h at 50, 46/h at 15, patience 2) |
+| `REPLAY_POS` | 1000 | synthetic positives sampled, for the variety of voices; 0 = none |
+| `REPLAY_NEG` | 2000 | synthetic negatives sampled; a wrong pronunciation does no harm in a negative |
+| `SYNTH_SHARE` | 0.2 | share of each batch's 100 positives that are synthetic; the rest are your takes |
+
+To choose between models (fine-tunes, a retrain from scratch), keep them in `out/` and run `make compare MODELS="out/a.onnx out/b.onnx"`: the same table with one column per model, `BASE` first, and every take some of them wake on and others do not. Add `THRESHOLD=0.8` to see them at a stricter setting.
+
+Changing `REPLAY_POS` or `REPLAY_NEG` recomputes those features; the other settings reuse them, so trying several is quick. Each run overwrites `out/$(NAME).onnx`: copy one you like before the next run. If false wakes per hour rise, raise `SYNTH_SHARE` or `FT_NEG_WEIGHT`, or record more negatives in your room.
+
+First tries (2026-12-06) had only 12 takes, from the EMEET speakerphone on mini-one, so none was held out. They set the defaults above from false wakes per hour on the 11.3 h set, but say little about recall on your voice, and giving 12 takes most of each batch overfits them (false wakes rose from 0.35 to 1.2–1.6/h at patience 2). Record 50 or more, in the places and at the distances you will use it, and some negatives too.
+
+The noisy copies used for comparison are augmented one clip at a time: openWakeWord draws its noise once per batch, so a small set augmented as one batch scored anywhere from 0% to 75% on the same takes.
 
 ## Resources
 
